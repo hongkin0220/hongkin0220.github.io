@@ -9,9 +9,13 @@
   --accent: #5E8576; --accent-strong: #34564A; --chip-bg: #DCE5E0; --chip-ink: #34564A; }
 .theme-stamp { --bg: #0B0C0E; --surface: #15171B; --ink: #F4F5F0; --muted: #A6ABB3; --line: #26292F;
   --accent: #C8FF00; --accent-strong: #C8FF00; --chip-bg: #1E2410; --chip-ink: #C8FF00; color-scheme: dark; }
+.theme-perfect { --bg: #F4F0E6; --surface: #FBFAF6; --ink: #1C2418; --muted: #5A6256; --line: #E4DDD0;
+  --accent: #6B8F6A; --accent-strong: #3D5640; --chip-bg: #DCE6D4; --chip-ink: #3D5640; }
 
 /* language toggle */
-html[lang="ko"] [data-lang="en"], html[lang="en"] [data-lang="ko"] { display: none !important; }
+html:not([lang="ko"]) [data-lang="ko"],
+html:not([lang="en"]) [data-lang="en"],
+html:not([lang="ja"]) [data-lang="ja"] { display: none !important; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
