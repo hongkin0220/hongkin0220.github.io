@@ -52,3 +52,80 @@
 .theme-silent.theme-film .cta {
   background: linear-gradient(180deg, #F3E8E6, #E8F0F6);
 }
+
+/* 2026-12-05 — restore 해냈샷-sized horizontal screenshot galleries.
+   12-01 A-revised (.theme-silent .gallery) wrapped all store shots in a
+   2/3/6-up grid, which shrank them to ~153px on a 1440 desktop (해냈샷 is 220px
+   with overflow-x scroll). Override here so style.css uncommitted bezel work
+   stays unstaged. */
+.theme-silent .gallery {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 4px 20px 18px;
+  margin: 0 -20px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  justify-content: flex-start;
+  list-style: none;
+}
+.theme-silent .gallery li {
+  flex: 0 0 auto;
+  width: 62vw;
+  max-width: 236px;
+  scroll-snap-align: start;
+  scroll-margin-left: 20px;
+}
+.theme-silent .gallery .shot,
+.theme-silent .gallery img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+  object-fit: contain;
+  border-radius: 20px;
+  background: var(--chip-bg);
+  box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 10px 26px rgba(24,35,58,.10);
+}
+.theme-silent .scroll-hint { display: block; }
+
+@media (min-width: 720px) {
+  .theme-silent .gallery { padding: 4px 32px 20px; margin: 0 -32px; gap: 18px; }
+  .theme-silent .gallery li { width: 220px; max-width: none; scroll-margin-left: 32px; }
+}
+@media (min-width: 1080px) {
+  .theme-silent .gallery { margin: 0; padding: 4px 0 20px; }
+  .theme-silent .gallery li { width: 220px; max-width: none; }
+}
+
+/* Feature photos: one (or a few) large phones, stacked by feature. */
+.theme-silent .spot-card .visual.feat-phones {
+  gap: 20px;
+  padding: 28px 16px 24px;
+  min-height: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  justify-content: center;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.theme-silent .spot-card .visual.feat-phones .device {
+  flex: 0 0 auto;
+  width: 200px;
+}
+.theme-silent .spot-card .visual.feat-phones.feat-one .device {
+  width: min(280px, 72vw);
+}
+@media (min-width: 720px) {
+  .theme-silent .spot-card .visual.feat-phones { padding: 36px 24px 28px; gap: 24px; }
+  .theme-silent .spot-card .visual.feat-phones .device { width: 260px; }
+  .theme-silent .spot-card .visual.feat-phones.feat-one .device { width: 340px; }
+  .theme-silent .spot-card.wide .txt h3 { font-size: 22px; }
+  .theme-silent .spot-card.wide .txt p { font-size: 16px; }
+}
+@media (min-width: 1080px) {
+  .theme-silent .spot-card .visual.feat-phones .device { width: 280px; }
+  .theme-silent .spot-card .visual.feat-phones.feat-one .device { width: 380px; }
+}
