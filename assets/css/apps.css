@@ -1,0 +1,25 @@
+/* appbee — 퍼펙트카메라(무음카메라) / 풀카메라 page extras (2026-12-05).
+   Loaded after style.css. Does not touch style.css. */
+
+/* Disabled "coming soon" store button (Play not live yet) */
+.theme-silent .store-btn.is-soon { background: transparent; color: var(--ink); border: 1.5px dashed var(--muted); opacity: .85; }
+.theme-silent .store-btn.is-soon .small { opacity: .75; }
+
+/* Foldable figure (Play foldable shot, 4:3) */
+.theme-silent .spot-card .fold-fig img { aspect-ratio: 4 / 3; object-fit: cover; }
+
+/* 풀카메라: black Film C look with the app's orange accent (#FF6A00) */
+.theme-silent.theme-full { --bg: #0E0F11; --surface: #17191D; --ink: #F4F1EA; --muted: #A9ABB1; --line: #2A2D33;
+  --accent: #FF6A00; --accent-strong: #FF8A33; --chip-bg: #2B1A0D; --chip-ink: #FFB37A; --bezel: #26282D; color-scheme: dark; }
+.theme-silent.theme-full .features li::before {
+  background: var(--chip-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%23FF8A33' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat;
+}
+.theme-silent.theme-full .store-btn { background: #fff; color: #0E0F11; border-color: #fff; }
+.theme-silent.theme-full .store-btn:hover { box-shadow: 0 8px 22px rgba(255,106,0,.25); }
+.theme-silent.theme-full .store-btn.is-soon { background: transparent; color: var(--ink); border-color: var(--muted); }
+.theme-silent.theme-full .lang-toggle button[aria-pressed="true"] { background: var(--accent); color: #0E0F11; }
+.theme-silent.theme-full .spot-card .visual { background: #121316; }
+.theme-silent.theme-full .spot-card figure { background: #0b0b0d; }
+.theme-silent.theme-full .gallery img { background: #17191D; box-shadow: 0 0 0 1px #2A2D33, 0 10px 26px rgba(0,0,0,.4); }
+.theme-silent.theme-full .app-hero .icon, .theme-silent.theme-full .hero-a .copy .icon { box-shadow: 0 0 0 1px #2A2D33, 0 10px 40px rgba(255,106,0,.18); }
+.theme-silent.theme-full .device { box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 16px 40px rgba(0,0,0,.5); }
