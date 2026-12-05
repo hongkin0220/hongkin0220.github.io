@@ -23,3 +23,32 @@
 .theme-silent.theme-full .gallery img { background: #17191D; box-shadow: 0 0 0 1px #2A2D33, 0 10px 26px rgba(0,0,0,.4); }
 .theme-silent.theme-full .app-hero .icon, .theme-silent.theme-full .hero-a .copy .icon { box-shadow: 0 0 0 1px #2A2D33, 0 10px 40px rgba(255,106,0,.18); }
 .theme-silent.theme-full .device { box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 16px 40px rgba(0,0,0,.5); }
+
+/* 조용한카메라 4.0 — blush–ice palette from the store header and 송과장 B안.
+   Tokens match body.dir-b in homepage_preview/design/src/css/site.css.
+   Accent #1B7EB0 is the 4.0 store header highlight (ICE).
+   Scoped to .theme-film so .theme-perfect (cream·sage) and .theme-full stay as they are. */
+.theme-silent.theme-film {
+  --bg: #F3EEEA;
+  --surface: #FFFBFA;
+  --ink: #1A2230;
+  --muted: #5A6570;
+  --line: #E5DED8;
+  --accent: #1B7EB0;
+  --accent-strong: #155E86;
+  --chip-bg: #DCEAF3;
+  --chip-ink: #155E86;
+}
+.theme-silent.theme-film .features li::before {
+  background: var(--chip-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%23155E86' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat;
+}
+.theme-silent.theme-film .hero-a {
+  position: relative;
+  background: linear-gradient(180deg, #F6E4E4 0%, #F7F1EC 42%, #E4EEF6 100%);
+}
+.theme-silent.theme-film .spot-card .visual {
+  background: linear-gradient(180deg, #F3E4E4 0%, #E4EEF6 100%);
+}
+.theme-silent.theme-film .cta {
+  background: linear-gradient(180deg, #F3E8E6, #E8F0F6);
+}
