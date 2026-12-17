@@ -76,6 +76,14 @@
       curDivine: '디바인 오브', curChaos: '카오스 오브', curExalted: '엑잘티드 오브',
       curNote: '화폐 시세표의 전체 화폐 목록(GGG 화폐 거래소 기준)은 포켓 PoE2 앱의 시세 → 화폐에서 볼 수 있어요. 웹에서는 시세 데이터가 제공하는 디바인 · 카오스 · 엑잘 환율을 보여드려요.',
       curPer: '= {n} 엑잘', curBase: '기준 화폐',
+      cxPopular: '인기 많은 것', cxVolatile: '변동폭 심한 것', cxRising: '많이 오른 것', cxFalling: '많이 내린 것',
+      cxHeadPopular: '24시간 동안 거래가 많은 것', cxHeadVolatile: '변동폭 심한 것', cxHeadRising: '많이 오른 것', cxHeadFalling: '많이 내린 것',
+      cxAllPrices: '전체 시세', cxOmen: '징조', cxGem: '젬', cxSearch: '화폐 이름 검색 (한국어 / English)',
+      cxSortVol: '거래량순', cxSortRise: '많이 오른순', cxSortFall: '많이 내린순',
+      cxVolume: '거래량 {v}', cxValue: '거래액 {v} 엑잘', cxSwing: '변동폭 {n}%',
+      cxAsOf: 'GGG 화폐 거래소 기준 · {t} 스냅샷', cxLoading: '화폐 시세를 불러오는 중…', cxError: '화폐 시세를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
+      cxEmpty: '검색 결과가 없어요.',
+      cxFooter: '최근 1시간에 거래가 있었던 항목만 보여줘요. 변동폭·상승·하락은 24시간 거래액 5만엑잘 이상이면서 최근 24시간 중 20시간 이상 거래된 항목으로 순위를 매겨요. 데이터: GGG 공식 화폐 거래소 (1시간 단위, 1~2시간 지연). 카카오와 글로벌은 같은 데이터를 써요.',
       guideTitle: 'PoE2 시세 & 거래 가이드',
       g1t: '시세는 어떻게 계산되나요?', g1d: '공식 거래소의 즉시 구매(온라인) 매물을 가격순으로 정렬한 뒤, 너무 싸게 잘못 올라온 경우를 걸러내기 위해 가장 싼 2개를 제외해요. 최저가는 3번째 매물, 시세는 3~7번째 매물의 중앙값이에요. 모든 가격은 시간당 화폐 거래소 환율로 엑잘 기준으로 환산돼요.',
       g2t: '레벨 무관 · ilvl 82+ · 퀄리티 21%+ 는 뭐가 다른가요?', g2d: '흰색(일반) 베이스는 아이템 레벨과 퀄리티에 따라 가격이 크게 달라져요. 레벨 무관은 아이템 레벨 조건 없이 거래되는 베이스, ilvl 82+는 아이템 레벨 82 이상 매물, 퀄리티 21%+는 퀄리티 21% 이상(ilvl 81 이상) 매물 기준이에요.',
@@ -135,6 +143,14 @@
       curDivine: 'Divine Orb', curChaos: 'Chaos Orb', curExalted: 'Exalted Orb',
       curNote: 'The full currency list (GGG Currency Exchange) is available in the Pocket PoE2 app under Market → Currency. The web shows the Divine, Chaos and Exalted rates provided by the market data.',
       curPer: '= {n} Exalted', curBase: 'Base currency',
+      cxPopular: 'Popular', cxVolatile: 'Volatile', cxRising: 'Rising', cxFalling: 'Falling',
+      cxHeadPopular: 'Most traded in 24h', cxHeadVolatile: 'Most volatile', cxHeadRising: 'Biggest risers', cxHeadFalling: 'Biggest fallers',
+      cxAllPrices: 'All prices', cxOmen: 'Omens', cxGem: 'Gems', cxSearch: 'Search currency (English / 한국어)',
+      cxSortVol: 'Most traded', cxSortRise: 'Biggest gain', cxSortFall: 'Biggest drop',
+      cxVolume: 'Vol {v}', cxValue: 'Value {v} Exalted', cxSwing: 'Swing {n}%',
+      cxAsOf: 'GGG Currency Exchange · snapshot {t}', cxLoading: 'Loading currency prices…', cxError: 'Could not load currency prices. Please try again shortly.',
+      cxEmpty: 'No results.',
+      cxFooter: 'Only items with trades in the latest hour are shown. Volatile, rising and falling rank items with at least 50,000 exalted of 24h trade value, traded in at least 20 of the last 24 hours. Data: GGG official Currency Exchange (hourly, 1-2 h delay). Kakao and global use the same data.',
       guideTitle: 'PoE2 prices & trading guide',
       g1t: 'How are prices calculated?', g1d: 'Instant-buyout (online) listings on the official trade site are sorted by price, and the 2 cheapest are dropped to filter out mispriced listings. Lowest = the 3rd cheapest; price = the median of the 3rd to 7th. All prices are converted to Exalted using hourly Currency Exchange rates.',
       g2t: 'Any ilvl vs ilvl 82+ vs Quality 21%+?', g2d: 'White (normal) bases vary a lot in price by item level and quality. Any ilvl = bases traded without an item-level condition, ilvl 82+ = listings with item level 82 or higher, Quality 21%+ = listings with quality 21% or higher (ilvl 81+).',
@@ -549,26 +565,7 @@
       rows.map(rowHtml).join('');
   }
 
-  function renderCurrency() {
-    const cv = $('#currencyView');
-    if (!data) { cv.innerHTML = '<div class="cur-note">' + esc(dataState === 'error' ? t('loadError') : t('loading')) + '</div>'; return; }
-    const d = data.divineToExalted, c = data.chaosToExalted;
-    let html = '';
-    html += '<div class="cur-card"><div class="cur-name"><i class="orb divine"></i>' + esc(t('curDivine')) + '</div><div class="cur-val">' + esc(t('curPer', { n: fmtNum(d, 1) })) + '</div><div class="cur-sub">Divine Orb</div></div>';
-    html += '<div class="cur-card"><div class="cur-name"><i class="orb chaos"></i>' + esc(t('curChaos')) + '</div><div class="cur-val">' + esc(t('curPer', { n: fmtNum(c, 2) })) + '</div><div class="cur-sub">Chaos Orb' + (c > 0 && d > 0 ? ' · 1 ' + t('div') + ' = ' + fmtNum(d / c, 1) + ' ' + t('chaos') : '') + '</div></div>';
-    html += '<div class="cur-card"><div class="cur-name"><i class="orb exalted"></i>' + esc(t('curExalted')) + '</div><div class="cur-val">1 ' + esc(t('ex')) + '</div><div class="cur-sub">' + esc(t('curBase')) + (d > 0 ? ' · 1 ' + t('div') + ' = ' + fmtNum(d, 1) + ' ' + t('ex') : '') + '</div></div>';
-    if (data.currencies && data.currencies.length) {
-      // Future: if the published JSON gains a currencies list, render it here.
-      data.currencies.forEach((x) => {
-        const nm = ko() ? (x.nameKo || x.nameEn) : (x.nameEn || x.nameKo);
-        const ex = Number(x.exalted != null ? x.exalted : x.medianExalted);
-        if (!nm || !(ex > 0)) return;
-        html += '<div class="cur-card"><div class="cur-name">' + esc(nm) + '</div><div class="cur-val">' + esc(t('curPer', { n: fmtNum(ex, 2) })) + '</div></div>';
-      });
-    }
-    html += '<div class="cur-note">' + esc(t('curNote')) + ' <a href="#intro" data-tab-link="intro">' + esc(t('goIntro')) + '</a></div>';
-    cv.innerHTML = html;
-  }
+  // renderCurrency(): see CURRENCY section below
 
   function renderHeroMock() {
     const mp = $('#mockPrice'), card = $('#mockCard');
@@ -669,9 +666,211 @@
   $('#refreshBtn').addEventListener('click', async () => {
     const btn = $('#refreshBtn');
     btn.classList.add('loading');
-    await loadData(true);
+    await Promise.all([loadData(true), (CX.data || M.sub === 'currency') ? loadCurrency(true) : Promise.resolve()]);
     btn.classList.remove('loading');
     trackEvent('market_refresh', {});
+  });
+
+
+  // ======================= CURRENCY (화폐) — same source/logic as the app's 시세 → 화폐 =======================
+  // Live Currency Exchange prices computed by the Cloudflare Worker from GGG's hourly CX API
+  // (https://web.poecdn.com/api/currency-exchange/poe2/{hour}), edge-cached 10 min.
+  const CX_URL = MY_SHOP_PROXY_URL.replace(/\/+$/, '') + '/currency';
+  const CX_CATALOG_URL = './db/cx_catalog.json.gz';
+  const CX_DIV_ID = 'Metadata/Items/Currency/CurrencyModValues';
+  const CX = {
+    state: 'idle', data: null, cat: null, error: '',
+    chip: 0,                                   // 0 popular | 1 volatile | 2 rising | 3 falling (top-5 ranking, like the app)
+    kind: ['all', 'currency', 'omen', 'gem'].includes(ls.get('poe2web_cx_kind', 'all')) ? ls.get('poe2web_cx_kind', 'all') : 'all',
+    query: '',
+    sort: ['vol', 'priceDesc', 'priceAsc', 'rise', 'fall'].includes(ls.get('poe2web_cx_sort', 'vol')) ? ls.get('poe2web_cx_sort', 'vol') : 'vol',
+    loading: null,
+  };
+  const CX_MIN_VALUE = 50000, CX_MIN_HOURS = 20;
+
+  async function loadCxCatalog() {
+    if (CX.cat) return CX.cat;
+    const r = await fetch(CX_CATALOG_URL, { cache: 'default' });
+    if (!r.ok) throw new Error('catalog HTTP ' + r.status);
+    const buf = await r.arrayBuffer();
+    const b = new Uint8Array(buf);
+    let text;
+    if (b.length > 2 && b[0] === 0x1f && b[1] === 0x8b) {
+      text = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    } else text = new TextDecoder().decode(buf);
+    CX.cat = JSON.parse(text);
+    return CX.cat;
+  }
+  function loadCurrency(force) {
+    if (CX.loading && !force) return CX.loading;
+    if (CX.state === 'ready' && !force) return Promise.resolve();
+    CX.state = CX.data ? 'ready' : 'loading';
+    if (M.sub === 'currency') renderMarket();
+    CX.loading = (async () => {
+      try {
+        const league = data && data.league ? data.league : '';
+        const [j] = await Promise.all([
+          fetch(CX_URL + (league ? '?league=' + encodeURIComponent(league) : ''), { cache: force ? 'reload' : 'default' }).then((r) => { if (!r.ok) throw new Error('currency HTTP ' + r.status); return r.json(); }),
+          loadCxCatalog().catch(() => null),
+        ]);
+        if (!j || !Array.isArray(j.items)) throw new Error('bad currency data');
+        const cat = CX.cat || {};
+        j.items = j.items.map((it) => {
+          const m = cat[it.id] || {};
+          const fb = String(it.id).split('/').pop();
+          return Object.assign({}, it, { en: m.en || fb, ko: m.ko || m.en || fb, icon: m.icon || '', kind: m.kind === 'gem' ? 'gem' : m.kind === 'omen' ? 'omen' : 'currency' });
+        });
+        CX.data = j; CX.state = 'ready'; CX.error = '';
+      } catch (e) {
+        CX.error = String(e && e.message || e);
+        CX.state = CX.data ? 'ready' : 'error';
+      }
+      CX.loading = null;
+      if (M.sub === 'currency') renderMarket();
+    })();
+    return CX.loading;
+  }
+
+  // App formatters (mock.dart fmtNum / fmtCompact)
+  function cxFmtNum(v) {
+    if (v == null || !isFinite(v)) return '—';
+    if (v >= 1000) return Math.round(v).toLocaleString('en-US');
+    if (v >= 100) return String(Math.round(v));
+    let s = v >= 1 ? v.toFixed(1) : v.toFixed(2);
+    if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
+    return s;
+  }
+  function cxCompact(v) {
+    if (ko()) return v >= 10000 ? cxFmtNum(v / 10000) + '만' : cxFmtNum(v);
+    return v >= 1000 ? cxFmtNum(v / 1000) + 'K' : cxFmtNum(v);
+  }
+  // App displayPrice: show Divine when price >= 0.95 divine; Divine Orb itself always in Exalted.
+  function cxPriceHtml(it) {
+    const d = CX.data.divRate;
+    const useDiv = it.id !== CX_DIV_ID && d > 0 && it.ex >= d * 0.95;
+    const main = useDiv
+      ? '<b>' + esc(cxFmtNum(it.ex / d)) + '</b> <small>' + esc(t('div')) + '</small>'
+      : '<b>' + esc(cxFmtNum(it.ex)) + '</b> <small>' + esc(t('ex')) + '</small>';
+    const sub = useDiv ? '<div class="cx-price-sub">' + esc(cxFmtNum(it.ex)) + ' ' + esc(t('ex')) + '</div>' : '';
+    return '<div class="cx-price-main">' + main + '</div>' + sub;
+  }
+  function cxIconOf(id) { const m = CX.cat && CX.cat[id]; return m && m.icon ? m.icon : ''; }
+  function cxChangeHtml(ch, hasPrev) {
+    if (!hasPrev) return '<span class="cx-chg flat">—</span>';
+    const up = ch >= 0;
+    return '<span class="cx-chg ' + (up ? 'up' : 'down') + '">' + (up ? '▲' : '▼') + ' ' + esc(Math.abs(ch).toFixed(1)) + '%</span>';
+  }
+  function cxSpark(hist, up) {
+    const h = (hist || []).filter((x) => isFinite(x));
+    if (h.length < 2) return '';
+    const lo = Math.min.apply(null, h), hi = Math.max.apply(null, h), w = 64, ht = 24, pad = 2;
+    const pts = h.map((v, i) => {
+      const x = pad + (w - 2 * pad) * i / (h.length - 1);
+      const y = hi > lo ? pad + (ht - 2 * pad) * (1 - (v - lo) / (hi - lo)) : ht / 2;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    return '<svg class="cx-spark" viewBox="0 0 ' + w + ' ' + ht + '" width="' + w + '" height="' + ht + '" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="' + (up ? '#3FBF7F' : '#E5705B') + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  }
+  function cxName(it) { return ko() ? (it.ko || it.en) : (it.en || it.ko); }
+  function cxIconHtml(it) {
+    return '<span class="cx-icon' + (it.kind === 'gem' ? ' gem' : '') + '">' + (it.icon ? '<img src="' + esc(it.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' : '') + '</span>';
+  }
+  function cxTop() {
+    const l = CX.data.items.slice();
+    const liquid = (e) => e.volEx >= CX_MIN_VALUE && e.hours >= CX_MIN_HOURS;
+    if (CX.chip === 0) l.sort((a, b) => b.volEx - a.volEx);
+    else if (CX.chip === 1) { for (let i = l.length - 1; i >= 0; i--) if (!liquid(l[i])) l.splice(i, 1); l.sort((a, b) => b.swing - a.swing); }
+    else if (CX.chip === 2) { for (let i = l.length - 1; i >= 0; i--) if (!liquid(l[i]) || !l[i].hasPrev) l.splice(i, 1); l.sort((a, b) => b.change - a.change); }
+    else { for (let i = l.length - 1; i >= 0; i--) if (!liquid(l[i]) || !l[i].hasPrev) l.splice(i, 1); l.sort((a, b) => a.change - b.change); }
+    return l.slice(0, 5);
+  }
+  function cxFull() {
+    const q = CX.query.trim().toLowerCase();
+    const l = CX.data.items.filter((e) => CX.kind === 'all' || e.kind === CX.kind)
+      .filter((e) => !q || String(e.ko).toLowerCase().includes(q) || String(e.en).toLowerCase().includes(q));
+    const s = CX.sort;
+    l.sort(s === 'priceDesc' ? (a, b) => b.ex - a.ex : s === 'priceAsc' ? (a, b) => a.ex - b.ex
+      : s === 'rise' ? (a, b) => b.change - a.change : s === 'fall' ? (a, b) => a.change - b.change
+      : (a, b) => b.volEx - a.volEx);
+    return l;
+  }
+  function cxRowHtml(it, rank) {
+    const sub = rank != null && CX.chip === 1
+      ? t('cxSwing', { n: Math.round(it.swing) })
+      : t('cxVolume', { v: cxCompact(it.volume) });
+    return '<div class="cx-row" data-kind="' + esc(it.kind) + '">' +
+      (rank != null ? '<span class="cx-rank' + (rank <= 3 ? ' top' : '') + '">' + rank + '</span>' : '') +
+      cxIconHtml(it) +
+      '<div class="cx-name"><div class="cx-nm k-' + esc(it.kind) + '">' + esc(cxName(it)) + '</div><div class="cx-sub">' + esc(sub) + (rank == null && it.volEx ? ' · ' + esc(t('cxValue', { v: cxCompact(it.volEx) })) : '') + '</div></div>' +
+      '<div class="cx-sparkwrap">' + cxSpark(it.hist, it.change >= 0) + '</div>' +
+      '<div class="cx-price">' + cxPriceHtml(it) + cxChangeHtml(it.change, it.hasPrev) + '</div>' +
+      '</div>';
+  }
+  function cxHourKst(hour) {
+    // snapshot covers [hour, hour+1h); show the end of the hour, like the app's age
+    return kstString(new Date((hour + 3600) * 1000).toISOString());
+  }
+  function renderCurrency() {
+    const cv = $('#currencyView');
+    if (CX.state === 'idle') loadCurrency(false);
+    if (!CX.data) {
+      cv.innerHTML = '<div class="cur-note">' + esc(CX.state === 'error' ? t('cxError') : t('cxLoading')) +
+        (CX.state === 'error' ? ' <button type="button" class="btn ghost small" data-cx-retry>' + esc(t('refresh')) + '</button>' : '') + '</div>';
+      return;
+    }
+    const d = CX.data;
+    const chips = [[0, 'cxPopular'], [1, 'cxVolatile'], [2, 'cxRising'], [3, 'cxFalling']];
+    const heads = ['cxHeadPopular', 'cxHeadVolatile', 'cxHeadRising', 'cxHeadFalling'];
+    const kinds = [['all', 'all'], ['currency', 'currency'], ['omen', 'cxOmen'], ['gem', 'cxGem']];
+    const counts = { all: d.items.length, currency: 0, omen: 0, gem: 0 };
+    d.items.forEach((e) => { counts[e.kind]++; });
+    const top = cxTop(), full = cxFull();
+    let html = '';
+    html += '<div class="cx-summary">' +
+      '<div class="cur-card"><div class="cur-name"><i class="orb divine"></i>' + esc(t('curDivine')) + '</div><div class="cur-val">' + esc(t('curPer', { n: cxFmtNum(d.divRate) })) + '</div><div class="cur-sub">Divine Orb · ' + cxChangeHtml(d.divChange, true).replace('cx-chg', 'cx-chg') + ' <span class="cx-24h">24h</span></div></div>' +
+      '<div class="cur-card"><div class="cur-name"><i class="orb chaos"></i>' + esc(t('curChaos')) + '</div><div class="cur-val">' + esc(t('curPer', { n: cxFmtNum(d.chaosRate) })) + '</div><div class="cur-sub">Chaos Orb' + (d.chaosRate > 0 && d.divRate > 0 ? ' · 1 ' + esc(t('div')) + ' = ' + esc(cxFmtNum(d.divRate / d.chaosRate)) + ' ' + esc(t('chaos')) : '') + '</div></div>' +
+      '<div class="cur-card"><div class="cur-name"><i class="orb exalted"></i>' + esc(t('curExalted')) + '</div><div class="cur-val">1 ' + esc(t('ex')) + '</div><div class="cur-sub">' + esc(t('curBase')) + '</div></div>' +
+      '</div>';
+    html += '<div class="cx-meta">' + esc(t('cxAsOf', { t: cxHourKst(d.hour) })) + '</div>';
+    html += '<div class="pill-row cx-chips" role="group" aria-label="ranking">' + chips.map(([i, k]) => pill(t(k), CX.chip === i, 'data-cx-chip="' + i + '"')).join('') + '</div>';
+    html += '<div class="cx-section"><span>' + esc(t(heads[CX.chip])) + '</span></div>';
+    html += '<div class="cx-list cx-top">' + (top.length ? top.map((it, i) => cxRowHtml(it, i + 1)).join('') : '<div class="empty">' + esc(t('emptyGeneric')) + '</div>') + '</div>';
+    html += '<div class="cx-section" id="cxAllHead"><span>' + esc(t('cxAllPrices')) + '</span><span class="count">' + esc(t('countN', { n: fmtNum(full.length, 0) })) + '</span></div>';
+    html += '<div class="cx-tools">' +
+      '<label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
+      '<input type="search" id="cxSearch" autocomplete="off" spellcheck="false" placeholder="' + esc(t('cxSearch')) + '" value="' + esc(CX.query) + '"></label>' +
+      '<label class="sort"><span class="sr">' + esc(t('sortLabel')) + '</span><select id="cxSort">' +
+      [['vol', 'cxSortVol'], ['priceDesc', 'sortDesc'], ['priceAsc', 'sortAsc'], ['rise', 'cxSortRise'], ['fall', 'cxSortFall']].map(([v, k]) => '<option value="' + v + '"' + (CX.sort === v ? ' selected' : '') + '>' + esc(t(k)) + '</option>').join('') +
+      '</select></label></div>';
+    html += '<div class="pill-row cx-kinds" role="group" aria-label="category">' + kinds.map(([id, k]) => pill(t(k) + ' ' + counts[id], CX.kind === id, 'data-cx-kind="' + id + '"')).join('') + '</div>';
+    html += '<div class="cx-list" id="cxList">' + (full.length ? full.map((it) => cxRowHtml(it, null)).join('') : '<div class="empty">' + esc(t('cxEmpty')) + '</div>') + '</div>';
+    html += '<div class="cur-note cx-foot">' + esc(t('cxFooter')) + '</div>';
+    cv.innerHTML = html;
+  }
+  function cxRerenderList() {
+    // re-render only the full list + count so the search input keeps focus
+    const full = cxFull();
+    const list = $('#cxList');
+    if (!list) { renderCurrency(); return; }
+    list.innerHTML = full.length ? full.map((it) => cxRowHtml(it, null)).join('') : '<div class="empty">' + esc(t('cxEmpty')) + '</div>';
+    const c = $('#cxAllHead .count');
+    if (c) c.textContent = t('countN', { n: fmtNum(full.length, 0) });
+  }
+  $('#currencyView').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.cxChip != null) { CX.chip = Number(b.dataset.cxChip) || 0; renderCurrency(); trackEvent('currency_chip', { chip: CX.chip }); }
+    else if (b.dataset.cxKind != null) {
+      CX.kind = b.dataset.cxKind; ls.set('poe2web_cx_kind', CX.kind);
+      $$('#currencyView .cx-kinds .pill').forEach((p) => p.setAttribute('aria-pressed', String(p.dataset.cxKind === CX.kind)));
+      cxRerenderList(); trackEvent('currency_kind', { kind: CX.kind });
+    } else if (b.hasAttribute('data-cx-retry')) loadCurrency(true);
+  });
+  $('#currencyView').addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'cxSearch') { CX.query = e.target.value; cxRerenderList(); }
+  });
+  $('#currencyView').addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'cxSort') { CX.sort = e.target.value; ls.set('poe2web_cx_sort', CX.sort); cxRerenderList(); trackEvent('currency_sort', { sort: CX.sort }); }
   });
 
   // ======================= MY SHOP =======================
