@@ -873,155 +873,96 @@
     if (e.target && e.target.id === 'cxSort') { CX.sort = e.target.value; ls.set('poe2web_cx_sort', CX.sort); cxRerenderList(); trackEvent('currency_sort', { sort: CX.sort }); }
   });
 
-  // ======================= MY SHOP =======================
-  const S = { listings: null, total: 0, state: 'idle', account: '', realm: 'kakao', error: '' };
-  function recentAccounts() {
-    try { const a = JSON.parse(ls.get('poe2web_shop_recent', '[]')); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []; } catch (e) { return []; }
-  }
-  function pushRecent(acc) {
-    const a = recentAccounts().filter((x) => x.toLowerCase() !== acc.toLowerCase());
-    a.unshift(acc);
-    ls.set('poe2web_shop_recent', JSON.stringify(a.slice(0, 6)));
-  }
+  // ======================= MY SHOP (app guide + example preview) =======================
+  // The web tab no longer runs live trade lookups (shared proxy IPs get GGG rate limits).
+  // It shows an app guide, an interactive preview with example data (shop_module.js), and
+  // links that open the official trade site directly (no proxy calls).
+  let shopDemoView = null;
+  let shopDemoLang = null;
+  const SG_TRADE_HOST = { kakao: 'https://poe.kakaogames.com', global: 'https://www.pathofexile.com' };
+  function sgLeague() { return data && data.league ? data.league : 'Conquerors of Wraeclast'; }
   function fillShopLeagues() {
-    const sel = $('#shopLeague');
-    const league = data ? data.league : 'Conquerors of Wraeclast';
+    const sel = $('#sgTradeLeague');
+    if (!sel) return;
+    const league = sgLeague();
     const label = data ? (ko() ? data.leagueKo + ' (' + data.league + ')' : data.league) : league;
-    const prev = sel.value;
     sel.innerHTML = '<option value="' + esc(league) + '">' + esc(label) + '</option>';
-    if (prev) sel.value = prev;
+  }
+  function applyShopGuideLang() {
+    const L = ko() ? 'ko' : 'en';
+    $$('#panel-shop [data-ko]').forEach((el) => { el.textContent = el.getAttribute('data-' + L); });
+    $$('#panel-shop [data-ko-html]').forEach((el) => { el.innerHTML = el.getAttribute('data-' + L + '-html'); });
+    $$('#panel-shop [data-ko-placeholder]').forEach((el) => { el.placeholder = el.getAttribute('data-' + L + '-placeholder'); });
+    $$('#panel-shop [data-ko-aria]').forEach((el) => { el.setAttribute('aria-label', el.getAttribute('data-' + L + '-aria')); });
+  }
+  function renderShopDemo() {
+    const mount = $('#shopDemoMount');
+    if (!mount || !window.PocketPoE2Shop || typeof window.PocketPoE2Shop.demoEntries !== 'function') return;
+    if (shopDemoView && shopDemoLang === lang) { shopDemoView.setLang(lang); return; }
+    const prev = shopDemoView ? shopDemoView.getState() : null;
+    shopDemoView = window.PocketPoE2Shop.mount(mount, window.PocketPoE2Shop.demoEntries(lang), {
+      lang,
+      account: window.PocketPoE2Shop.demoAccount || 'ExileDemo#1234',
+      status: 'any',
+      view: prev ? prev.view : 'grid',
+      league: sgLeague(),
+      repriceNote: {
+        ko: '미리보기에서는 실제 시세를 조회하지 않아요. 포켓 PoE2 앱에서는 이 버튼을 누르면 이 매물의 옵션 확인 화면이 열리고, 옵션을 체크·해제하며 현재 거래소 시세를 바로 다시 검색할 수 있어요.',
+        en: 'The preview does not run a real price check. In the Pocket PoE2 app, this button opens the option review screen for this listing, where you can tick or untick options and immediately search current trade prices again.',
+      },
+    });
+    shopDemoLang = lang;
+    if (prev) {
+      // keep the visitor's demo choices across a language switch (data is re-localized)
+      const root = shopDemoView.el;
+      const click = (sel) => { const b = root.querySelector(sel); if (b) b.click(); };
+      if (prev.sort && prev.sort !== 'oldest') click('[data-seg="sort"][data-val="' + prev.sort + '"]');
+      if (prev.sale === 'instant') click('[data-seg="sale"][data-val="instant"]');
+      if (prev.rarity && prev.rarity !== 'all') click('[data-chip="rarity"][data-val="' + prev.rarity + '"]');
+      if (prev.currency && prev.currency !== 'all') click('[data-chip="currency"][data-val="' + prev.currency + '"]');
+    }
   }
   function renderShopStatic() {
     fillShopLeagues();
-    const rec = recentAccounts();
-    const box = $('#shopRecent');
-    if (rec.length) {
-      box.hidden = false;
-      box.innerHTML = '<span class="pill-label">' + esc(t('recent')) + '</span>' + rec.map((a) => '<button type="button" class="pill" data-recent="' + esc(a) + '">' + esc(a) + '</button>').join('') +
-        '<button type="button" class="pill small" data-recent-clear="1">× ' + esc(t('clearRecent')) + '</button>';
-    } else box.hidden = true;
-    renderShopResult();
+    applyShopGuideLang();
+    renderShopDemo();
   }
-  function pendingHtml() {
-    return '<div class="shop-pending"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 9l1.5-4h13L20 9M4 9h16v3a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0V9zM6 14v6h12v-6"/></svg></div><div>' +
-      '<h2>' + esc(t('pendingTitle')) + '</h2><p>' + esc(t('pendingBody')) + '</p><p>' + esc(t('pendingApp')) + '</p>' +
-      '<div class="actions"><a class="btn primary" href="#intro" data-tab-link="intro">' + esc(t('goIntro')) + '</a><a class="btn ghost" href="#market" data-tab-link="market">' + esc(t('goMarket')) + '</a></div>' +
-      '</div></div>';
-  }
-  function ageMinutes(iso) {
-    const d = new Date(iso);
-    if (isNaN(d)) return null;
-    return Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
-  }
-  function ageBadge(m) {
-    if (m == null) return '';
-    if (m < 60) return ko() ? Math.max(1, m) + '분 전' : Math.max(1, m) + 'm ago';
-    if (m < 1440) return ko() ? Math.floor(m / 60) + '시간째' : Math.floor(m / 60) + 'h';
-    const d = Math.floor(m / 1440);
-    if (d < 3) return ko() ? d + '일째' : d + 'd';
-    if (d < 7) return ko() ? d + '일째 미판매' : d + 'd listed';
-    return ko() ? d + '일+ 장기 미판매' : d + 'd+ stale';
-  }
-  function rarityOf(it) {
-    const f = it.frameType;
-    if (f === 3) return 'unique'; if (f === 2) return 'rare'; if (f === 1) return 'magic'; if (f === 4) return 'gem';
-    return 'normal';
-  }
-  function shopCardHtml(e) {
-    const it = e.item || {}, l = e.listing || {}, p = l.price || {};
-    const name = it.name || '', typeLine = it.typeLine || it.baseType || '';
-    const title = name || typeLine;
-    const r = rarityOf(it);
-    const m = ageMinutes(l.indexed);
-    const days = m == null ? 0 : m / 1440;
-    const hot = days >= 7 ? ' hot-coral' : days >= 3 ? ' hot-amber' : '';
-    const ageCls = days >= 7 ? ' coral' : days >= 3 ? ' amber' : '';
-    const price = p.amount != null ? (fmtNum(p.amount, 2) + ' ' + esc(p.currency || '') + (p.type === '~price' ? '' : '')) : t('noPrice');
-    const stash = l.stash && l.stash.name ? l.stash.name : '';
-    return '<article class="shop-card' + hot + '">' +
-      '<div class="item-icon">' + (it.icon ? '<img src="' + esc(it.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' : '') + '</div>' +
-      '<div class="shop-card-body"><div class="nm r-' + r + '">' + esc(title) + '</div>' +
-      (name && typeLine && name !== typeLine ? '<div class="tl">' + esc(typeLine) + '</div>' : '') +
-      '<div class="pr">' + price + '</div>' +
-      '<div class="meta">' + (m != null ? '<span class="age' + ageCls + '">' + esc(ageBadge(m)) + '</span>' : '') +
-      (stash ? '<span>' + esc(t('stash')) + ': ' + esc(stash) + '</span>' : '') +
-      (it.ilvl ? '<span>ilvl ' + esc(it.ilvl) + '</span>' : '') +
-      (l.fee != null ? '<span>' + esc(t('instant')) + '</span>' : '') + '</div></div></article>';
-  }
-  function renderShopResult() {
-    const box = $('#shopResult');
-    if (!MY_SHOP_PROXY_URL) { box.innerHTML = pendingHtml(); return; }
-    if (S.state === 'idle') { box.innerHTML = ''; return; }
-    if (S.state === 'loading') { box.innerHTML = '<div class="empty">' + esc(t('shopLoading')) + '</div>'; return; }
-    if (S.state === 'error') { box.innerHTML = '<div class="empty">' + esc(S.error || t('shopError')) + '</div>'; return; }
-    const list = S.listings || [];
-    if (!list.length) { box.innerHTML = '<div class="empty">' + esc(t('shopEmpty')) + '</div>'; return; }
-    box.innerHTML = '<div class="shop-summary"><span>' + esc(S.account) + '</span><span>' + esc(t('shopTotal')) + ' <b>' + S.total + '</b></span><span>' + esc(t('shopShown')) + ' <b>' + list.length + '</b></span></div>' +
-      '<div class="shop-grid">' + list.map(shopCardHtml).join('') + '</div>';
-  }
-  // Same search body as the app (shop_api.dart shopQuery)
-  function shopQuery(account) {
-    return {
+  function sgTradeUrl(account, realm, league) {
+    const q = {
       query: {
-        status: { option: 'securable' },
+        status: { option: 'any' },
         stats: [{ type: 'and', filters: [] }],
         filters: { trade_filters: { filters: { account: { input: account.trim() } } } },
       },
       sort: { indexed: 'asc' },
     };
+    return SG_TRADE_HOST[realm] + '/trade2/search/poe2/' + encodeURIComponent(league) + '?q=' + encodeURIComponent(JSON.stringify(q));
   }
-  async function lookupShop(account, realm, league) {
-    S.state = 'loading'; S.account = account; renderShopResult();
-    const base = MY_SHOP_PROXY_URL.replace(/\/+$/, '');
-    try {
-      const sr = await fetch(base + '/search?realm=' + encodeURIComponent(realm) + '&league=' + encodeURIComponent(league), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(shopQuery(account)),
+  (function initShopGuide() {
+    const form = $('#sgTradeForm');
+    if (form) {
+      let realm = 'kakao';
+      form.querySelectorAll('button[data-realm]').forEach((b) => b.addEventListener('click', () => { realm = b.dataset.realm === 'global' ? 'global' : 'kakao'; }));
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const acc = $('#sgTradeAccount').value.trim();
+        const msg = $('#sgTradeMsg');
+        if (!/^[^#\s]+#\d{3,}$/.test(acc)) {
+          msg.textContent = t('badAccount');
+          $('#sgTradeAccount').focus();
+          return;
+        }
+        msg.textContent = '';
+        const league = ($('#sgTradeLeague') && $('#sgTradeLeague').value) || sgLeague();
+        trackEvent('shop_trade_link', { realm });
+        window.open(sgTradeUrl(acc, realm, league), '_blank', 'noopener');
       });
-      if (!sr.ok) throw new Error('search HTTP ' + sr.status);
-      const sj = await sr.json();
-      const ids = Array.isArray(sj.result) ? sj.result : [];
-      S.total = Number(sj.total) || ids.length;
-      const out = [];
-      // fetch accepts max 10 ids per call; show up to the first 100 results of the search
-      const use = ids.slice(0, 100);
-      for (let i = 0; i < use.length; i += 10) {
-        const chunk = use.slice(i, i + 10);
-        const fr = await fetch(base + '/fetch?realm=' + encodeURIComponent(realm) + '&ids=' + chunk.map(encodeURIComponent).join(',') + '&query=' + encodeURIComponent(sj.id || ''));
-        if (!fr.ok) throw new Error('fetch HTTP ' + fr.status);
-        const fj = await fr.json();
-        (fj.result || []).forEach((x) => { if (x) out.push(x); });
-      }
-      S.listings = out; S.state = 'ready';
-    } catch (e) {
-      S.state = 'error'; S.error = t('shopError');
     }
-    renderShopResult();
-  }
-  $('#shopAccount').value = ls.get('poe2web_shop_account', '');
-  $('#shopRealm').value = ls.get('poe2web_shop_realm', 'kakao') === 'global' ? 'global' : 'kakao';
-  $('#shopRealm').addEventListener('change', (e) => ls.set('poe2web_shop_realm', e.target.value));
-  $('#shopForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const acc = $('#shopAccount').value.trim();
-    const box = $('#shopResult');
-    if (!/^[^#\s]+#\d{3,}$/.test(acc)) {
-      if (!MY_SHOP_PROXY_URL) { box.innerHTML = '<div class="notice">' + esc(t('badAccount')) + '</div>' + pendingHtml(); }
-      else { S.state = 'error'; S.error = t('badAccount'); renderShopResult(); }
-      $('#shopAccount').focus();
-      return;
-    }
-    ls.set('poe2web_shop_account', acc);
-    pushRecent(acc);
-    renderShopStatic();
-    trackEvent('shop_lookup', { realm: $('#shopRealm').value, proxy_ready: !!MY_SHOP_PROXY_URL });
-    if (MY_SHOP_PROXY_URL) lookupShop(acc, $('#shopRealm').value, $('#shopLeague').value);
-  });
-  $('#shopRecent').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.dataset.recentClear) { ls.del('poe2web_shop_recent'); renderShopStatic(); return; }
-    if (b.dataset.recent) { $('#shopAccount').value = b.dataset.recent; $('#shopForm').requestSubmit(); }
-  });
+    $$('[data-sg-scroll]').forEach((a) => a.addEventListener('click', (e) => {
+      const el = document.getElementById(a.dataset.sgScroll);
+      if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }));
+  })();
 
   // ======================= INIT =======================
   showTab(tabFromHash(), { silent: true, keepScroll: location.hash === '#download' });

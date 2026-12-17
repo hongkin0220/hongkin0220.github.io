@@ -336,3 +336,77 @@ img{max-width:100%}
   .cx-nm{font-size:13.5px}
   .cx-price-main{font-size:14px}
 }
+
+/* ---------- 내 상점: app guide + example preview (no live lookup) ---------- */
+.shop-guide{padding-top:26px}
+.sg-hero{position:relative;overflow:hidden;border:1px solid var(--border2);border-radius:22px;padding:38px 36px;background:radial-gradient(120% 140% at 100% 0%,rgba(201,165,92,.18),transparent 55%),linear-gradient(135deg,#1d1810,#12100c 60%,#0e0c09)}
+.sg-hero::after{content:"";position:absolute;right:-60px;bottom:-80px;width:320px;height:320px;border-radius:18px;border:1px solid rgba(201,165,92,.16);background-image:linear-gradient(to right,rgba(201,165,92,.10) 1px,transparent 1px),linear-gradient(to bottom,rgba(201,165,92,.10) 1px,transparent 1px);background-size:26.6px 26.6px;transform:rotate(-8deg);pointer-events:none}
+.sg-hero-text{position:relative;z-index:1;max-width:760px}
+.sg-eyebrow{display:inline-block;padding:4px 11px;border-radius:999px;border:1px solid rgba(201,165,92,.45);background:rgba(201,165,92,.10);color:var(--gold-bright);font-size:12.5px;font-weight:800;letter-spacing:.02em}
+.sg-hero h1{margin:14px 0 12px;font-size:34px;line-height:1.25;letter-spacing:-.015em}
+.sg-lead{margin:0 0 22px;color:var(--muted);font-size:16px;max-width:680px}
+.sg-cta{display:flex;gap:10px;flex-wrap:wrap}
+.sg-cta-center{justify-content:center}
+.sg-badges{justify-content:flex-start;margin-top:16px}
+.sg-soon-note{margin:10px 0 0;color:var(--dim);font-size:12.5px}
+.sg-highlights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0 34px}
+.sg-hl{display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:16px;background:var(--surface);border:1px solid var(--border)}
+.sg-hl-ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:rgba(201,165,92,.12);border:1px solid rgba(201,165,92,.28);font-size:18px;color:var(--gold-bright);margin-bottom:6px}
+.sg-hl b{font-size:14.5px;color:var(--gold-bright)}
+.sg-hl span{font-size:12.5px;color:var(--muted);line-height:1.45}
+
+.sg-demo{scroll-margin-top:calc(var(--topbar-h) + 16px);margin:0 0 40px;padding:22px;border-radius:20px;background:linear-gradient(180deg,#15120d,var(--surface));border:1px solid var(--border2)}
+.sg-demo-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px}
+.sg-demo-badge{display:inline-block;padding:4px 11px;border-radius:999px;background:rgba(224,163,58,.14);border:1px solid rgba(224,163,58,.5);color:#f0c36a;font-size:12.5px;font-weight:800}
+.sg-demo h2{margin:10px 0 6px;font-size:23px}
+.sg-demo-head p{margin:0;color:var(--muted);font-size:14px;max-width:760px}
+.sg-demo-acct{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;padding:8px 12px;border-radius:12px;border:1px dashed var(--border2);background:var(--surface2)}
+.sg-demo-acct span{font-size:11.5px;color:var(--dim)}
+.sg-demo-acct b{color:var(--gold-bright);font-size:15px}
+.sg-demo-tips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.sg-demo-tips span{font-size:12.5px;color:var(--text);padding:5px 10px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid var(--border)}
+.sg-demo-mount{border-top:1px solid var(--border);padding-top:14px}
+
+.sg-guide{margin:0 0 40px}
+.sg-guide .section-title{margin-bottom:6px}
+.sg-guide-lead{margin:0 0 18px;color:var(--muted)}
+.sg-steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.sg-step{display:grid;grid-template-columns:48px 1fr;gap:16px;padding:20px;border-radius:18px;background:var(--surface);border:1px solid var(--border)}
+.sg-step-n{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-weight:900;font-size:19px;color:var(--on-gold);background:linear-gradient(180deg,var(--gold-bright),var(--gold))}
+.sg-step h3{margin:6px 0 10px;font-size:18.5px}
+.sg-step ul{margin:0;padding-left:20px;display:grid;gap:7px}
+.sg-step li{color:var(--text);font-size:14.5px}
+.sg-step li::marker{color:var(--gold)}
+.sg-step li b{color:var(--gold-bright);font-weight:700}
+.sg-step code{padding:1px 6px;border-radius:6px;background:var(--surface2);border:1px solid var(--border2);color:var(--gold-bright);font-size:13.5px}
+.sg-tip{margin:12px 0 0;padding:9px 12px;border-radius:10px;background:rgba(201,165,92,.07);border-left:3px solid var(--gold-deep);color:var(--muted);font-size:13.5px}
+
+.sg-trade{margin:0 0 40px;padding:22px;border-radius:18px;background:var(--surface);border:1px solid var(--border)}
+.sg-trade h2{margin:0 0 6px;font-size:20px}
+.sg-trade p{margin:0 0 12px;color:var(--muted);font-size:14px}
+.sg-trade-form{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sg-trade-form input,.sg-trade-form select{height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font:inherit}
+.sg-trade-form input{flex:1 1 200px;min-width:0}
+.sg-trade-form input:focus,.sg-trade-form select:focus{outline:none;border-color:rgba(201,165,92,.7)}
+.sg-trade-msg{margin:10px 0 0!important;color:var(--coral)!important;font-size:13px!important}
+.sg-trade-msg:empty{display:none}
+.sg-trade-note{margin:10px 0 0!important;color:var(--dim)!important;font-size:12.5px!important}
+
+.sg-bottom{text-align:center;padding:36px 20px;border-radius:20px;border:1px solid var(--border2);background:radial-gradient(100% 120% at 50% 0%,rgba(201,165,92,.16),transparent 60%),var(--surface);margin-bottom:20px}
+.sg-bottom-icon{border-radius:16px}
+.sg-bottom h2{margin:12px 0 8px;font-size:23px}
+.sg-bottom p{margin:0 0 16px;color:var(--muted)}
+.sg-bottom .sg-badges{justify-content:center;margin:0 0 16px}
+
+@media (max-width:900px){.sg-highlights{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){
+  .sg-hero{padding:26px 20px}
+  .sg-hero h1{font-size:26px}
+  .sg-demo{padding:14px}
+  .sg-demo-acct{align-items:flex-start}
+  .sg-step{grid-template-columns:38px 1fr;gap:12px;padding:16px 14px}
+  .sg-step-n{width:36px;height:36px;border-radius:11px;font-size:16px}
+  .sg-step h3{font-size:17px}
+  .sg-trade{padding:16px}
+  .sg-trade-form .btn{flex:1 1 100%}
+}
