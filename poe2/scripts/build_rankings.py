@@ -1,0 +1,647 @@
+#!/usr/bin/env python3
+"""Pocket PoE2 - daily white-base & unique market rankings from the official PoE2 trade site.
+
+Data sources (official GGG / Kakao only):
+  * leagues : https://www.pathofexile.com/api/trade2/data/leagues  (+ Kakao for Korean league name)
+  * items   : https://www.pathofexile.com/api/trade2/data/items  +  https://poe.kakaogames.com/api/trade2/data/items
+  * prices  : POST /api/trade2/search/poe2/{league} + GET /api/trade2/fetch/...  (rate-limit headers obeyed)
+  * rates   : GGG hourly Currency Exchange  https://web.poecdn.com/api/currency-exchange/poe2/{hour}
+Output: market_rankings.json (schemaVersion 1).
+
+Usage: python3 poe2/scripts/build_rankings.py --out poe2/db/market_rankings.json [--limit-bases N] [--limit-uniques N] [--no-discovery]
+"""
+import argparse, collections, datetime, gzip, json, os, re, statistics, sys, time, urllib.error, urllib.parse, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+UA = 'PocketPoE2-MarketRankings/1.0 (appbee.co.kr; contact: hongkin0220@gmail.com)'
+GLOBAL = 'https://www.pathofexile.com'
+KAKAO = 'https://poe.kakaogames.com'
+CX = 'https://web.poecdn.com/api/currency-exchange/poe2/'
+CX_CATALOG = 'https://appbee.co.kr/poe2/db/cx_catalog.json.gz'
+DEPLOYED = 'https://appbee.co.kr/poe2/db/market_rankings.json'
+KST = datetime.timezone(datetime.timedelta(hours=9))
+EXALTED_META = 'Metadata/Items/Currency/CurrencyAddModToRare'
+DIVINE_META = 'Metadata/Items/Currency/CurrencyModValues'
+CORE_CURRENCY = {
+    'Exalted Orb': EXALTED_META, 'Divine Orb': DIVINE_META, 'Chaos Orb': 'Metadata/Items/Currency/CurrencyRerollRare',
+    'Orb of Annulment': 'Metadata/Items/Currency/CurrencyRemoveMod', 'Regal Orb': 'Metadata/Items/Currency/CurrencyUpgradeMagicToRare',
+    'Orb of Alchemy': 'Metadata/Items/Currency/CurrencyUpgradeToRare', 'Vaal Orb': 'Metadata/Items/Currency/CurrencyCorrupt',
+    'Mirror of Kalandra': 'Metadata/Items/Currency/CurrencyDuplicate',
+}
+STATUS = 'available'          # instant buyout + online in-person sellers
+BASE_ILVL = 82
+EXC_ILVL = 81
+MIN_LISTINGS = 3
+MIN_EXALTED_FALLBACK = 10.0   # cutoff if no chaos rate; normally cutoff = 1 Chaos (live)
+CHAOS_META = 'Metadata/Items/Currency/CurrencyRerollRare'
+MAX_UNIQUES = 50
+MIN_RESULTS = 5            # fewer bases/uniques than this => keep old JSON, exit 2
+
+# --- curated endgame white bases (top drop-level per defence type / weapon class + popular crafting accessories)
+# (nameEn, category, tradeCategory)
+BASES = [
+    # body armour
+    ('Warlord Cuirass', 'armour', 'armour.chest'), ('Corsair Coat', 'armour', 'armour.chest'),
+    ('Feathered Raiment', 'armour', 'armour.chest'), ('Thane Mail', 'armour', 'armour.chest'),
+    ('Seastorm Mantle', 'armour', 'armour.chest'), ('Austere Garb', 'armour', 'armour.chest'),
+    # helmets
+    ('Imperial Greathelm', 'armour', 'armour.helmet'), ('Freebooter Cap', 'armour', 'armour.helmet'),
+    ('Ancestral Tiara', 'armour', 'armour.helmet'), ('Gladiatorial Helm', 'armour', 'armour.helmet'),
+    ('Cryptic Crown', 'armour', 'armour.helmet'), ('Grinning Mask', 'armour', 'armour.helmet'),
+    # gloves
+    ('Massive Mitts', 'armour', 'armour.gloves'), ('Polished Bracers', 'armour', 'armour.gloves'),
+    ('Sirenscale Gloves', 'armour', 'armour.gloves'), ('Blacksteel Gauntlets', 'armour', 'armour.gloves'),
+    ('Adherent Cuffs', 'armour', 'armour.gloves'), ('Secured Wraps', 'armour', 'armour.gloves'),
+    # boots
+    ('Tasalian Greaves', 'armour', 'armour.boots'), ('Drakeskin Boots', 'armour', 'armour.boots'),
+    ('Sekhema Sandals', 'armour', 'armour.boots'), ('Blacksteel Sabatons', 'armour', 'armour.boots'),
+    ('Cryptic Leggings', 'armour', 'armour.boots'), ('Daggerfoot Shoes', 'armour', 'armour.boots'),
+    # off-hand
+    ('Tawhoan Tower Shield', 'armour', 'armour.towershield'), ('Golden Targe', 'armour', 'armour.targe'),
+    ('Blacksteel Crest Shield', 'armour', 'armour.crestshield'), ('Desert Buckler', 'armour', 'armour.buckler'),
+    ('Tasalian Focus', 'armour', 'armour.focus'),
+    # weapons
+    ('Gemini Bow', 'weapon', 'weapon.bow'), ('Fanatic Bow', 'weapon', 'weapon.bow'),
+    ('Siege Crossbow', 'weapon', 'weapon.crossbow'), ('Gemini Crossbow', 'weapon', 'weapon.crossbow'),
+    ('Twisted Wand', 'weapon', 'weapon.wand'), ('Permafrost Staff', 'weapon', 'weapon.staff'),
+    ('Reflecting Staff', 'weapon', 'weapon.staff'), ('Aegis Quarterstaff', 'weapon', 'weapon.warstaff'),
+    ('Grand Spear', 'weapon', 'weapon.spear'), ('Fortified Hammer', 'weapon', 'weapon.onemace'),
+    ('Ruination Maul', 'weapon', 'weapon.twomace'), ('Maji Talisman', 'weapon', 'weapon.talisman'),
+    ('Chronal Sceptre', 'weapon', 'weapon.sceptre'),
+    # accessories
+    ('Sapphire Ring', 'accessory', 'accessory.ring'), ('Ruby Ring', 'accessory', 'accessory.ring'),
+    ('Topaz Ring', 'accessory', 'accessory.ring'), ('Amethyst Ring', 'accessory', 'accessory.ring'),
+    ('Prismatic Ring', 'accessory', 'accessory.ring'), ('Gold Ring', 'accessory', 'accessory.ring'),
+    ('Emerald Ring', 'accessory', 'accessory.ring'), ('Solar Amulet', 'accessory', 'accessory.amulet'),
+    ('Gold Amulet', 'accessory', 'accessory.amulet'), ('Lapis Amulet', 'accessory', 'accessory.amulet'),
+    ('Heavy Belt', 'accessory', 'accessory.belt'), ('Utility Belt', 'accessory', 'accessory.belt'),
+]
+# exceptional (quality >= 21) versions of popular bases
+EXCEPTIONAL = ['Feathered Raiment', 'Austere Garb', 'Corsair Coat', 'Gemini Bow', 'Siege Crossbow', 'Twisted Wand']
+
+UNIQUES = [
+    'Headhunter', 'Mageblood', 'Temporalis', 'Astramentis', 'Ingenuity', 'Dream Fragments', 'Against the Darkness',
+    'Controlled Metamorphosis', "Kalandra's Touch", 'Rite of Passage', 'Original Sin', 'Morior Invictus',
+    'Hand of Wisdom and Action', "Atziri's Acuity", 'Prism of Belief', 'Svalinn', 'Ghostwrithe', 'Heroic Tragedy',
+    'Megalomaniac', 'From Nothing', 'Grand Spectrum', 'Darkness Enthroned', 'Strugglescream', "Atziri's Disdain",
+    'The Adorned', 'Bones of Ullr', 'Defiance of Destiny', 'Polcirkeln', "Ventor's Gamble", "Ming's Heart",
+    'Death Rush', 'Seed of Cataclysm', 'Carnage Heart', 'Choir of the Storm', 'The Taming', "Shavronne's Satchel",
+    "Doryani's Prototype", 'Ab Aeterno', 'Briarpatch', "Zerphi's Genesis", 'Necromantle', "Kaom's Heart",
+    'Tabula Rasa', 'Sacred Flame', "Arvil's Wheel", 'Perfidy', 'Quill Rain', 'The Unborn Lich', "Lioneye's Glare",
+    'Widowhail', "Nazir's Judgement", 'Pillar of the Caged God', 'Trephina', "Cospri's Will", "Voll's Protector",
+    'Skin of the Loyal', "Olroth's Resolve", 'Keeper of the Arc', 'Bijouborne', 'Blackheart', "Thief's Torment",
+    'Soul Tether', "Atziri's Step", "Chernobog's Pillar", 'Sacrosanctum', "Saffell's Frame", 'Melting Maelstrom',
+    "Mahuxotl's Machination", 'Collapsing Horizon', "Atziri's Rule", 'The Coming Calamity', 'Hateforge',
+]
+SHIELD_KO = {'armour.towershield': '방패', 'armour.targe': '방패', 'armour.crestshield': '방패', 'armour.shield': '방패'}
+SHIELD_EN = {'armour.towershield': 'Shield', 'armour.targe': 'Shield', 'armour.crestshield': 'Shield'}
+
+def log(*a):
+    print(time.strftime('%H:%M:%S'), *a, file=sys.stderr, flush=True)
+
+# ---------------------------------------------------------------- rate limiting
+class RateLimiter:
+    """Per-policy sliding windows from X-Rate-Limit-<rules> / -State headers, with a 1-request safety margin."""
+    DEFAULTS = {'search': [(5, 10), (15, 60), (30, 300)], 'fetch': [(12, 4), (16, 12)]}
+
+    def __init__(self):
+        self.rules = {k: list(v) for k, v in self.DEFAULTS.items()}
+        self.hist = collections.defaultdict(list)
+
+    def wait(self, pol):
+        while True:
+            now = time.time()
+            h = self.hist[pol]
+            longest = max(p for _, p in self.rules[pol])
+            self.hist[pol] = h = [t for t in h if now - t < longest + 2]
+            sleep = 0.0
+            for mx, per in self.rules[pol]:
+                lim = max(1, mx - 1)
+                win = [t for t in h if now - t < per]
+                if len(win) >= lim:
+                    sleep = max(sleep, win[len(win) - lim] + per - now + 0.5)
+            if sleep <= 0:
+                h.append(now)
+                return
+            if sleep > 5:
+                log(f'  rate-limit wait {pol} {sleep:.0f}s')
+            time.sleep(sleep)
+
+    def update(self, pol, headers):
+        rules = (headers.get('X-Rate-Limit-Rules') or '').split(',')
+        new = []
+        for r in rules:
+            r = r.strip()
+            spec = headers.get(f'X-Rate-Limit-{r}')
+            state = headers.get(f'X-Rate-Limit-{r}-State')
+            if not spec:
+                continue
+            specs = [tuple(int(x) for x in s.split(':')) for s in spec.split(',')]
+            states = [tuple(int(x) for x in s.split(':')) for s in (state or '').split(',') if s]
+            for i, (mx, per, ban) in enumerate(specs):
+                new.append((mx, per))
+                if i < len(states):
+                    hits, _, banned = states[i]
+                    if banned > 0:
+                        raise SystemExit(f'Rate-limited by server ({pol}): banned {banned}s - aborting')
+                    now = time.time()
+                    local = len([t for t in self.hist[pol] if now - t < per])
+                    for _ in range(max(0, hits - local)):
+                        self.hist[pol].append(now)
+        if new:
+            self.rules[pol] = new
+
+RL = RateLimiter()
+
+class Resp:
+    def __init__(self, status, headers, body):
+        self.status_code, self.headers, self.content = status, headers, body
+    @property
+    def text(self):
+        return self.content.decode('utf-8', 'replace')
+    def json(self):
+        return json.loads(self.content)
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise SystemExit(f'HTTP {self.status_code}')
+
+class _Headers(dict):
+    def get(self, k, d=None):
+        return dict.get(self, k.lower(), d)
+
+def http(method, url, json_body=None, timeout=40):
+    data, hdr = None, {'User-Agent': UA, 'Accept': 'application/json'}
+    if json_body is not None:
+        data = json.dumps(json_body).encode()
+        hdr['Content-Type'] = 'application/json'
+    req = urllib.request.Request(url, data=data, headers=hdr, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return Resp(r.status, _Headers({k.lower(): v for k, v in r.headers.items()}), r.read())
+    except urllib.error.HTTPError as e:
+        return Resp(e.code, _Headers({k.lower(): v for k, v in e.headers.items()}), e.read())
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        return Resp(599, _Headers(), str(e).encode())
+
+class _S:
+    def get(self, url, timeout=40):
+        return http('GET', url, timeout=timeout)
+    def request(self, method, url, timeout=40, json=None):
+        return http(method, url, json_body=json, timeout=timeout)
+S = _S()
+
+def api(method, url, pol, **kw):
+    for attempt in range(3):
+        RL.wait(pol)
+        r = S.request(method, url, timeout=40, **kw)
+        RL.update(pol, r.headers)
+        if r.status_code == 429:
+            ra = int(r.headers.get('Retry-After', '60'))
+            if ra > 900:
+                raise SystemExit(f'429 with Retry-After {ra}s - aborting')
+            log(f'  429, sleeping {ra}s')
+            time.sleep(ra + 1)
+            continue
+        if r.status_code in (403, 401):
+            raise SystemExit(f'HTTP {r.status_code} from trade API (blocked?) - aborting, existing JSON kept')
+        if r.status_code >= 500:
+            time.sleep(5 * (attempt + 1))
+            continue
+        return r
+    return r
+
+def get_json(url):
+    r = S.get(url, timeout=40)
+    r.raise_for_status()
+    return r.json()
+
+# ---------------------------------------------------------------- reference data
+def pick_league():
+    g = get_json(GLOBAL + '/api/trade2/data/leagues')['result']
+    k = {x['id']: x['text'] for x in get_json(KAKAO + '/api/trade2/data/leagues')['result']}
+    cands = [x for x in g if x.get('realm') == 'poe2' and not re.match(r'(?i)^(standard|hardcore|hc\b|ssf|solo)', x['id'])
+             and 'ssf' not in x['id'].lower() and 'ruthless' not in x['id'].lower() and 'hardcore' not in x['id'].lower()]
+    if not cands:
+        raise SystemExit('no active SC challenge league found')
+    lg = cands[0]['id']
+    return lg, k.get(lg, lg)
+
+def load_items():
+    e = get_json(GLOBAL + '/api/trade2/data/items')['result']
+    k = get_json(KAKAO + '/api/trade2/data/items')['result']
+    return e, k
+
+def load_ee2():
+    """EN -> KO client names (ko_names.json next to this script) used only to align/verify the Kakao trade list."""
+    m = {}
+    try:
+        d = json.load(open(os.path.join(HERE, 'ko_names.json'), encoding='utf-8'))
+        for ns in ('ITEM', 'UNIQUE'):
+            for en, ko in d.get(ns, {}).items():
+                m[(ns, en)] = ko
+    except FileNotFoundError:
+        log('WARNING: ko_names.json missing - alignment falls back to unique flags only')
+    return m
+
+def build_name_maps(e, k, ee2):
+    """Align global and Kakao trade item lists per group -> {('base'|'unique', nameEn): (nameKo, typeEn, typeKo, group)}"""
+    import difflib
+    out = {}
+    stats = collections.Counter()
+    kg = {g['id']: g for g in k}
+    for g in e:
+        if g['id'] not in kg:
+            continue
+        ea, kb = g['entries'], kg[g['id']]['entries']
+        def sig_en(x):
+            uniq = x.get('flags', {}).get('unique')
+            t = ee2.get(('ITEM', x['type']), x['type'])
+            return ('U|' if uniq else 'B|') + t
+        def sig_ko(x):
+            return ('U|' if x.get('flags', {}).get('unique') else 'B|') + x['type']
+        sm = difflib.SequenceMatcher(None, [sig_en(x) for x in ea], [sig_ko(x) for x in kb], autojunk=False)
+        pairs = []
+        for tag, i1, i2, j1, j2 in sm.get_opcodes():
+            if tag == 'equal' or (tag == 'replace' and i2 - i1 == j2 - j1):
+                pairs += list(zip(range(i1, i2), range(j1, j2)))
+        for i, j in pairs:
+            a, b = ea[i], kb[j]
+            if bool(a.get('flags', {}).get('unique')) != bool(b.get('flags', {}).get('unique')):
+                continue
+            if a.get('flags', {}).get('unique'):
+                key = ('unique', a['name'])
+                ko = b.get('name')
+                ref = ee2.get(('UNIQUE', a['name']))
+                stats['u_ok' if ref == ko else ('u_noref' if not ref else 'u_diff')] += 1
+                if ref and ref != ko:
+                    ko = ref  # alignment disagrees with client data -> trust client data only if it exists in Kakao list
+                out.setdefault(key, (ko, a['type'], b['type'], g['id']))
+            else:
+                key = ('base', a['type'])
+                out.setdefault(key, (b['type'], a['type'], b['type'], g['id']))
+    kakao_names = {x.get('name') or x['type'] for g in k for x in g['entries']} | {x['type'] for g in k for x in g['entries']}
+    for key, v in list(out.items()):
+        if v[0] not in kakao_names:
+            stats['not_in_kakao'] += 1
+    log('name map', dict(stats))
+    return out, kakao_names
+
+def category_names():
+    def cats(base):
+        f = get_json(base + '/api/trade2/data/filters')['result']
+        c = [x for gg in f if gg['id'] == 'type_filters' for x in gg['filters'] if x['id'] == 'category'][0]
+        return {o['id']: o['text'] for o in c['option']['options'] if o['id']}
+    return cats(GLOBAL), cats(KAKAO)
+
+# ---------------------------------------------------------------- currency rates (GGG Currency Exchange)
+def currency_rates(league):
+    try:
+        cat = json.loads(gzip.decompress(S.get(CX_CATALOG, timeout=40).content))
+    except Exception:
+        log('WARNING: cx_catalog unavailable - only core currencies convertible')
+        cat = {m: {'en': n} for n, m in CORE_CURRENCY.items()}
+    name2meta = {v['en']: m for m, v in cat.items()}
+    now = int(time.time()) // 3600 * 3600
+    markets, hours = [], []
+    for back in range(0, 12):
+        h = now - back * 3600
+        r = S.get(CX + str(h), timeout=60)
+        if r.status_code != 200:
+            continue
+        mk = [x for x in r.json().get('markets', []) if x.get('league') == league]
+        if mk:
+            markets += mk
+            hours.append(h)
+        if len(hours) >= 3:
+            break
+    if not markets:
+        raise SystemExit('no currency exchange data for league')
+    # aggregate volumes over the sampled hours
+    vol = collections.defaultdict(lambda: collections.Counter())
+    for m in markets:
+        a, b = m['market_pair']
+        key = frozenset((a, b))
+        vol[key][a] += m['volume_traded'].get(a, 0)
+        vol[key][b] += m['volume_traded'].get(b, 0)
+    def ratio(x, y):  # price of 1 x in y
+        v = vol.get(frozenset((x, y)))
+        if v and v[x] > 0 and v[y] > 0:
+            return v[y] / v[x]
+        return None
+    div = ratio(DIVINE_META, EXALTED_META)
+    if not div:
+        raise SystemExit('no divine/exalted rate')
+    def to_ex(meta):
+        if meta == EXALTED_META:
+            return 1.0
+        r1 = ratio(meta, EXALTED_META)
+        if r1:
+            return r1
+        r2 = ratio(meta, DIVINE_META)
+        return r2 * div if r2 else None
+    return div, to_ex, name2meta, hours, to_ex(CHAOS_META)
+
+# ---------------------------------------------------------------- trade queries
+def make_query(type_en, name_en=None, rarity='normal', ilvl=None, quality=None):
+    tf = {'rarity': {'option': rarity}}
+    if ilvl:
+        tf['ilvl'] = {'min': ilvl}
+    if quality:
+        tf['quality'] = {'min': quality}
+    q = {'status': {'option': STATUS}, 'type': type_en, 'stats': [{'type': 'and', 'filters': []}],
+         'filters': {'type_filters': {'filters': tf}}}
+    if name_en:
+        q['name'] = name_en
+    return {'query': q, 'sort': {'price': 'asc'}}
+
+def search(league, body):
+    url = f"{GLOBAL}/api/trade2/search/poe2/{urllib.parse.quote(league)}"
+    r = api('POST', url, 'search', json=body)
+    if r.status_code != 200:
+        log('  search failed', r.status_code, r.text[:200])
+        return None
+    return r.json()
+
+def fetch(ids, qid):
+    out = []
+    for i in range(0, len(ids), 10):
+        chunk = ids[i:i + 10]
+        r = api('GET', f"{GLOBAL}/api/trade2/fetch/{','.join(chunk)}?query={qid}&realm=poe2", 'fetch')
+        if r.status_code != 200:
+            log('  fetch failed', r.status_code, r.text[:200])
+            break
+        out += [x for x in r.json().get('result', []) if x]
+    return out
+
+def price_item(league, body, price_ex, n_fetch=10):
+    res = search(league, body)
+    if not res:
+        return None
+    total, ids = res.get('total', 0), res.get('result', [])
+    if total < MIN_LISTINGS or len(ids) < MIN_LISTINGS:
+        return {'listings': total, 'skip': 'few'}
+    items = fetch(ids[:n_fetch], res['id'])
+    prices, icon = [], None
+    for x in items:
+        p = (x.get('listing') or {}).get('price') or {}
+        v = price_ex(p.get('currency'), p.get('amount'))
+        if v is not None:
+            prices.append(v)
+        icon = icon or (x.get('item') or {}).get('icon')
+    prices.sort()
+    if len(prices) < MIN_LISTINGS:
+        return {'listings': total, 'skip': 'unpriced'}
+    window = prices[2:7]          # drop the 2 cheapest (price-fishing / mistakes), keep listings 3..7
+    return {'listings': total, 'minEx': window[0], 'medianEx': statistics.median(window), 'icon': icon,
+            'searchId': res['id']}
+
+# ---------------------------------------------------------------- previous snapshot / changePct
+def load_baseline(path, today):
+    """Previous day's medians from the existing output file. If that file is already from today
+    (manual re-run), carry forward its own baseline so changePct stays 'vs previous day'."""
+    if not os.path.exists(path):
+        return None, {}
+    try:
+        d = json.load(open(path, encoding='utf-8'))
+        dt = datetime.datetime.fromisoformat(d['updatedAt']).astimezone(KST).date().isoformat()
+    except Exception:
+        return None, {}
+    items = d.get('whiteBases', []) + d.get('uniques', [])
+    if dt < today:
+        return dt, {x['id']: x.get('medianExalted') for x in items}
+    return d.get('baselineDate'), {x['id']: x.get('prevMedianExalted') for x in items if x.get('prevMedianExalted')}
+
+def r2(x):
+    return None if x is None else (round(x, 2) if x < 100 else round(x, 1) if x < 1000 else round(x))
+
+def label(ex, div):
+    if ex >= div:
+        d = ex / div
+        return f"{d:.1f} Div" if d < 100 else f"{d:.0f} Div"
+    return f"{ex:.0f} Ex" if ex >= 10 else f"{ex:.1f} Ex"
+
+def slug(s):
+    return re.sub(r'[^a-z0-9]+', '_', s.lower()).strip('_')
+
+def trade_urls(league, body):
+    q = urllib.parse.quote(json.dumps({'query': body['query'], 'sort': body['sort']}, separators=(',', ':')))
+    lg = urllib.parse.quote(league)
+    return f"{GLOBAL}/trade2/search/poe2/{lg}?q={q}", f"{KAKAO}/trade2/search/poe2/{lg}?q={q}"
+
+# ---------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--out', default=os.path.join(HERE, 'market_rankings.json'))
+    ap.add_argument('--limit-bases', type=int, default=0)
+    ap.add_argument('--limit-uniques', type=int, default=0)
+    ap.add_argument('--no-discovery', action='store_true')
+    ap.add_argument('--merge-discovery', action='store_true',
+                    help='keep items already in --out, run only white-base discovery and price new bases, then merge')
+    a = ap.parse_args()
+
+    league, league_ko = pick_league()
+    log('league', league, '/', league_ko)
+    e, k = load_items()
+    names, kakao_names = build_name_maps(e, k, load_ee2())
+    cat_en, cat_ko = category_names()
+    div, to_ex, name2meta, hours, chaos_ex = currency_rates(league)
+    cutoff = chaos_ex or MIN_EXALTED_FALLBACK
+    log(f'1 Divine = {div:.1f} Exalted, 1 Chaos = {chaos_ex} Exalted, cutoff {cutoff:.2f} ex (cx hours {hours})')
+    static = get_json(GLOBAL + '/api/trade2/data/static')['result']
+    sid2meta = {}
+    for gr in static:
+        for x in gr['entries']:
+            if x.get('text') in name2meta:
+                sid2meta[x['id']] = name2meta[x['text']]
+    unknown = collections.Counter()
+    def price_ex(cur, amt):
+        if not cur or amt is None:
+            return None
+        meta = sid2meta.get(cur)
+        rate = to_ex(meta) if meta else None
+        if rate is None:
+            unknown[cur] += 1
+            return None
+        return float(amt) * rate
+
+    today = datetime.datetime.now(KST).date().isoformat()
+    baseline_date, prev_map = load_baseline(a.out, today)
+    log('baseline', baseline_date, len(prev_map), 'items')
+    def change(id_, med):
+        p = prev_map.get(id_)
+        return round((med / p - 1) * 100, 1) if p else None
+
+    def row(id_, nameEn, nameKo, cat, subEn, subKo, ilvl, body, res, extra=None):
+        mn, md = res['minEx'], res['medianEx']
+        tq = {k: v for k, v in body['query'].items() if k not in ('status', 'stats')}
+        d = {'id': id_, 'nameEn': nameEn, 'nameKo': nameKo, 'category': cat, 'subCategoryKo': subKo,
+             'subCategoryEn': subEn}
+        if 'baseTypeEn' not in (extra or {}):
+            d['minIlvl'] = ilvl
+        d.update(extra or {})
+        d.update({'minExalted': r2(mn), 'medianExalted': r2(md), 'minDivine': round(mn / div, 2),
+                  'medianDivine': round(md / div, 2), 'priceLabel': label(md, div), 'listings': res['listings'],
+                  'changePct': change(id_, md), 'iconUrl': res.get('icon'), 'tradeQuery': tq})
+        if prev_map.get(id_):
+            d['prevMedianExalted'] = prev_map[id_]
+        return d
+
+    def discover_bases(ilvl):
+        """Normal-rarity listings priced >= 2 chaos / >= 1 divine; base types seen >= 2 times in the first 40."""
+        found, ok = {}, set()
+        for opt, mn in (('chaos', 2), ('divine', 1)):
+            tf = {'rarity': {'option': 'normal'}}
+            if ilvl:
+                tf['ilvl'] = {'min': ilvl}
+            body = {'query': {'status': {'option': STATUS}, 'stats': [{'type': 'and', 'filters': []}],
+                              'filters': {'type_filters': {'filters': tf},
+                                          'trade_filters': {'filters': {'price': {'option': opt, 'min': mn}}}}},
+                    'sort': {'price': 'asc'}}
+            res = search(league, body)
+            if not res:
+                continue
+            cnt = collections.Counter()
+            for x in fetch(res['result'][:40], res['id']):
+                it = x.get('item') or {}
+                bt = it.get('baseType') or it.get('typeLine')
+                if not bt:
+                    continue
+                cnt[bt] += 1
+                props = it.get('properties') or []
+                cls = props[0].get('name') if props and not props[0].get('values') else None
+                found.setdefault(bt, cls)
+            ok |= {bt for bt, c in cnt.items() if c >= 2}
+        out = {bt: found[bt] for bt in ok}
+        log(f'  base discovery ilvl={ilvl}: {sorted(out)}')
+        return out
+
+    en_cat_rev = {v: kk for kk, v in cat_en.items()}
+    def tcat_for(nameEn, cls):
+        grp = names[('base', nameEn)][3]
+        tcat = en_cat_rev.get(cls) if cls else None
+        if not tcat and cls:
+            tcat = {'Quarterstaff': 'weapon.warstaff', 'Shield': 'armour.shield'}.get(cls)
+        cat = grp if grp in ('armour', 'weapon', 'accessory') else 'other'
+        return cat, tcat or grp
+
+    existing = []
+    if a.merge_discovery and os.path.exists(a.out):
+        old = json.load(open(a.out, encoding='utf-8'))
+        existing = old.get('whiteBases', [])
+        old_uniques = old.get('uniques', [])
+    bases = BASES[:a.limit_bases] if a.limit_bases else BASES
+    exc = EXCEPTIONAL[:max(1, a.limit_bases // 10)] if a.limit_bases else EXCEPTIONAL
+    jobs = [] if a.merge_discovery else [(b, BASE_ILVL, False) for b in bases] +         [(next(x for x in BASES if x[0] == n), EXC_ILVL, True) for n in exc]
+    if not a.no_discovery and not a.limit_bases:
+        known82 = {b[0] for b in BASES}
+        equip = lambda bt: ('base', bt) in names and names[('base', bt)][3] in ('armour', 'weapon', 'accessory')
+        for bt, cls in discover_bases(BASE_ILVL).items():
+            if equip(bt) and bt not in known82:
+                cat, tcat = tcat_for(bt, cls)
+                jobs.append(((bt, cat, tcat), BASE_ILVL, False))
+        for bt, cls in discover_bases(None).items():
+            if equip(bt):
+                cat, tcat = tcat_for(bt, cls)
+                jobs.append(((bt, cat, tcat), None, False))
+    have = {x['id'] for x in existing}
+    white = list(existing)
+    for (nameEn, cat, tcat), ilvl, is_exc in jobs:
+        m = names.get(('base', nameEn))
+        if not m:
+            log('  SKIP base not in trade data:', nameEn)
+            continue
+        id_ = f"{slug(nameEn)}_{ilvl or 'any'}" + ('_exc' if is_exc else '')
+        if id_ in have:
+            continue
+        have.add(id_)
+        body = make_query(nameEn, rarity='normal', ilvl=ilvl, quality=21 if is_exc else None)
+        res = price_item(league, body, price_ex)
+        if not res or 'minEx' not in res:
+            log('  no price', nameEn, ilvl, res)
+            continue
+        subEn = SHIELD_EN.get(tcat, cat_en.get(tcat, tcat))
+        subKo = SHIELD_KO.get(tcat, cat_ko.get(tcat, subEn))
+        extra = {'minQuality': 21} if is_exc else None
+        rw = row(id_, nameEn, m[0], 'exceptional' if is_exc else cat, subEn, subKo, ilvl, body, res, extra)
+        rw['minIlvl'] = ilvl
+        white.append(rw)
+        log(f"  base {nameEn:28s} ilvl={ilvl} {res['medianEx']:9.1f} ex  n={res['listings']}")
+    # (C) same base at any-ilvl and ilvl82+: keep 82+ only if it costs >= 1.5x the any-ilvl price
+    anyp = {x['nameEn']: x['medianExalted'] for x in white if x.get('minIlvl') is None and x['category'] != 'exceptional'}
+    white = [x for x in white if not (x.get('minIlvl') == BASE_ILVL and x['category'] != 'exceptional'
+                                      and x['nameEn'] in anyp and x['medianExalted'] < 1.5 * anyp[x['nameEn']])]
+
+    # unique candidates: curated + discovery of expensive listings
+    ulist = [] if a.merge_discovery else list(dict.fromkeys(UNIQUES))
+    if not a.no_discovery and not a.limit_uniques and not a.merge_discovery:
+        for min_div in (5, 50):
+            body = {'query': {'status': {'option': STATUS}, 'stats': [{'type': 'and', 'filters': []}],
+                              'filters': {'type_filters': {'filters': {'rarity': {'option': 'unique'}}},
+                                          'trade_filters': {'filters': {'price': {'option': 'divine', 'min': min_div}}}}},
+                    'sort': {'price': 'asc'}}
+            res = search(league, body)
+            if not res:
+                continue
+            cnt = collections.Counter(x['item'].get('name') for x in fetch(res['result'][:40], res['id']) if x.get('item'))
+            new = [n for n, c in cnt.items() if c >= 2 and ('unique', n) in names and n not in ulist]
+            log(f'  discovery >= {min_div} div: {len(new)} new {new}')
+            ulist += new
+    if a.limit_uniques:
+        ulist = ulist[:a.limit_uniques]
+    uniq = list(old_uniques) if a.merge_discovery and existing else []
+    for n in ulist:
+        m = names.get(('unique', n))
+        if not m:
+            log('  SKIP unique not in trade data:', n)
+            continue
+        nameKo, typeEn, typeKo, grp = m
+        body = make_query(typeEn, name_en=n, rarity='unique')
+        res = price_item(league, body, price_ex)
+        if not res or 'minEx' not in res:
+            log('  no price', n, res)
+            continue
+        cat = grp if grp in ('armour', 'weapon', 'accessory', 'jewel', 'flask') else 'other'
+        bl = next(g for g in e if g['id'] == grp)['label']
+        bk = next(g for g in k if g['id'] == grp)['label']
+        uniq.append(row(slug(n), n, nameKo, cat, bl, bk, None, body, res,
+                        {'baseTypeEn': typeEn, 'baseTypeKo': typeKo}))
+        log(f"  uniq {n:28s} {res['medianEx']:9.1f} ex  n={res['listings']}")
+
+    white = sorted([x for x in white if x['medianExalted'] >= cutoff], key=lambda x: -x['medianExalted'])
+    uniq = sorted([x for x in uniq if x['medianExalted'] >= cutoff], key=lambda x: -x['medianExalted'])[:MAX_UNIQUES]
+    if unknown:
+        log('unconverted currencies', dict(unknown))
+    out = {
+        'schemaVersion': 1,
+        'league': league,
+        'leagueKo': league_ko,
+        'updatedAt': datetime.datetime.now(KST).isoformat(timespec='seconds'),
+        'divineToExalted': round(div, 1),
+        'chaosToExalted': round(chaos_ex, 2) if chaos_ex else None,
+        'minPriceExalted': round(cutoff, 2),
+        'baselineDate': baseline_date,
+        'source': 'Official PoE2 trade site (pathofexile.com / poe.kakaogames.com) + GGG Currency Exchange',
+        'method': 'Instant-buyout/online listings sorted by price; 3rd-7th cheapest of first 10 (2 cheapest dropped as outliers): min = 3rd, median = median(3rd..7th). Prices converted to Exalted via hourly Currency Exchange. Items below 1 Chaos are dropped. White bases: curated ilvl82+ list + daily discovery of normal bases listed >= 2 chaos / 1 divine (minIlvl null = any item level).',
+        'refreshNoteKo': '매일 자정(00:00) 하루 1회 갱신',
+        'refreshNoteEn': 'Updated once a day at midnight (KST)',
+        'tradeQueryCommon': {
+            'note': 'full query = {"query": {**tradeQuery, "status": status}, "sort": sort}; open = searchUrl + urlencode(json)',
+            'status': {'option': STATUS}, 'sort': {'price': 'asc'},
+            'searchUrl': f"{GLOBAL}/trade2/search/poe2/{urllib.parse.quote(league)}?q=",
+            'searchUrlKakao': f"{KAKAO}/trade2/search/poe2/{urllib.parse.quote(league)}?q=",
+        },
+        'whiteBases': white,
+        'uniques': uniq,
+    }
+    if len(white) < MIN_RESULTS or len(uniq) < MIN_RESULTS:
+        log(f'ABORT: too few results (bases={len(white)} uniques={len(uniq)}) - keeping existing {a.out}')
+        sys.exit(2)
+    js = json.dumps(out, ensure_ascii=False, separators=(',', ':'))
+    tmp = a.out + '.tmp'
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    open(tmp, 'w', encoding='utf-8').write(js)
+    os.replace(tmp, a.out)
+    log(f'wrote {a.out} {len(js.encode())} bytes, bases={len(white)} uniques={len(uniq)}')
+
+if __name__ == '__main__':
+    main()

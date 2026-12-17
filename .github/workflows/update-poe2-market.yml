@@ -1,0 +1,39 @@
+name: Update PoE2 market rankings
+
+on:
+  schedule:
+    - cron: '0 15 * * *'   # 15:00 UTC = 00:00 KST daily
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-poe2-market
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build market_rankings.json (official PoE2 trade API)
+        run: python3 poe2/scripts/build_rankings.py --out poe2/db/market_rankings.json
+
+      - name: Commit & push if changed
+        run: |
+          if git diff --quiet -- poe2/db/market_rankings.json; then
+            echo "No changes"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add poe2/db/market_rankings.json
+          git commit -m "PoE2 market rankings: daily update $(TZ=Asia/Seoul date +%Y-%m-%d)"
+          git pull --rebase origin ${{ github.ref_name }}
+          git push
