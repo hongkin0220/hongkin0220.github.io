@@ -8,7 +8,16 @@ Data sources (official GGG / Kakao only):
   * rates   : GGG hourly Currency Exchange  https://web.poecdn.com/api/currency-exchange/poe2/{hour}
 Output: market_rankings.json (schemaVersion 1).
 
-Usage: python3 poe2/scripts/build_rankings.py --out poe2/db/market_rankings.json [--limit-bases N] [--limit-uniques N] [--no-discovery]
+Usage: python3 poe2/scripts/build_rankings.py --out poe2/db/market_rankings.json [--mode full|fast]
+         [--limit-bases N] [--limit-uniques N] [--no-discovery]
+  --mode full (default): re-price every item already in --out (curated + previously discovered), run discovery of new
+         popular ilvl82+ bases, new 'any item level' bases and expensive uniques, then write the merged result.
+  --mode fast (hourly):  refresh currency rates and re-price the items already in --out only (no discovery sweep).
+         Items found by an earlier full run are kept.
+White bases:
+  * ilvl 82+ tier (minIlvl 82, exceptional quality>=21 with minIlvl 81), kept when median >= 1 Chaos
+  * 'any item level' / 레벨 무관 tier (minIlvl null): every curated + previously listed base is also priced without an
+    item-level filter and kept when median >= 5 Exalted (ANY_MIN_EXALTED). IDs: <slug>_82 / <slug>_81_exc / <slug>_any.
 """
 import argparse, collections, datetime, gzip, json, os, re, statistics, sys, time, urllib.error, urllib.parse, urllib.request
 
@@ -36,6 +45,10 @@ MIN_EXALTED_FALLBACK = 10.0   # cutoff if no chaos rate; normally cutoff = 1 Cha
 CHAOS_META = 'Metadata/Items/Currency/CurrencyRerollRare'
 MAX_UNIQUES = 50
 MIN_RESULTS = 5            # fewer bases/uniques than this => keep old JSON, exit 2
+ANY_MIN_EXALTED = 5.0      # 'any item level' (레벨 무관, minIlvl null) white bases: keep when median >= 5 Exalted
+# hourly fast refresh: re-price at most this many rows per tier (most expensive first); rows beyond the cap are
+# carried over unchanged so the hourly run always stays well below the 60 min job timeout.
+FAST_CAP = {'high': 45, 'any': 40, 'exc': 10, 'uniq': 50}
 
 # --- curated endgame white bases (top drop-level per defence type / weapon class + popular crafting accessories)
 # (nameEn, category, tradeCategory)
@@ -437,7 +450,10 @@ def main():
     ap.add_argument('--no-discovery', action='store_true')
     ap.add_argument('--merge-discovery', action='store_true',
                     help='keep items already in --out, run only white-base discovery and price new bases, then merge')
+    ap.add_argument('--mode', choices=('full', 'fast'), default='full',
+                    help='full = re-price + discovery (default); fast = hourly re-price of existing items only')
     a = ap.parse_args()
+    t_start = time.time()
 
     league, league_ko = pick_league()
     log('league', league, '/', league_ko)
@@ -487,9 +503,11 @@ def main():
         return d
 
     def discover_bases(ilvl):
-        """Normal-rarity listings priced >= 2 chaos / >= 1 divine; base types seen >= 2 times in the first 40."""
+        """Normal-rarity listings priced >= 2 chaos / >= 1 divine (ilvl 82+), or >= 5 Exalted / >= 1 divine (any ilvl);
+        base types seen >= 2 times in the fetched results."""
         found, ok = {}, set()
-        for opt, mn in (('chaos', 2), ('divine', 1)):
+        bands = (('chaos', 2), ('divine', 1)) if ilvl else (('exalted', ANY_MIN_EXALTED), ('divine', 1))
+        for opt, mn in bands:
             tf = {'rarity': {'option': 'normal'}}
             if ilvl:
                 tf['ilvl'] = {'min': ilvl}
@@ -501,7 +519,7 @@ def main():
             if not res:
                 continue
             cnt = collections.Counter()
-            for x in fetch(res['result'][:40], res['id']):
+            for x in fetch(res['result'][:100 if not ilvl else 40], res['id']):
                 it = x.get('item') or {}
                 bt = it.get('baseType') or it.get('typeLine')
                 if not bt:
@@ -524,40 +542,117 @@ def main():
         cat = grp if grp in ('armour', 'weapon', 'accessory') else 'other'
         return cat, tcat or grp
 
-    existing = []
-    if a.merge_discovery and os.path.exists(a.out):
-        old = json.load(open(a.out, encoding='utf-8'))
-        existing = old.get('whiteBases', [])
-        old_uniques = old.get('uniques', [])
+    # ---------------------------------------------------------------- tiers / ids
+    curated = {b[0]: b for b in BASES}
+    def tier_of(x):
+        if x.get('category') == 'exceptional':
+            return 'exc'
+        return 'any' if x.get('minIlvl') is None else 'high'
+
+    def base_id(nameEn, ilvl, is_exc):
+        return f"{slug(nameEn)}_{ilvl or 'any'}" + ('_exc' if is_exc else '')
+
+    old = None
+    if os.path.exists(a.out):
+        try:
+            old = json.load(open(a.out, encoding='utf-8'))
+        except Exception as e:
+            log('WARNING: cannot read existing', a.out, e)
+    if old and old.get('league') != league:
+        log(f"existing file is for league {old.get('league')} != {league} - ignoring old items")
+        old = None
+    old_white = list((old or {}).get('whiteBases', []))
+    old_uniq = list((old or {}).get('uniques', []))
+    old_by_id = {x['id']: x for x in old_white + old_uniq}
+
+    fast = a.mode == 'fast' and old is not None
+    if a.mode == 'fast' and old is None:
+        log('fast mode requested but no usable existing file - running full mode')
+    log('mode', 'fast' if fast else 'full', f'(existing bases={len(old_white)} uniques={len(old_uniq)})')
+
+    equip = lambda bt: ('base', bt) in names and names[('base', bt)][3] in ('armour', 'weapon', 'accessory')
+
+    def base_job_from_row(x):
+        """(nameEn, cat, tcat) for an existing white-base row."""
+        tq = x.get('tradeQuery') or {}
+        nameEn = tq.get('type') or x['nameEn']
+        if nameEn in curated:
+            _, cat, tcat = curated[nameEn]
+        else:
+            cat, tcat = tcat_for(nameEn, None) if ('base', nameEn) in names else (x.get('category'), None)
+            if x.get('category') in ('armour', 'weapon', 'accessory'):
+                cat = x['category']
+        return (nameEn, cat, tcat)
+
+    # jobs: id -> ((nameEn, cat, tcat), ilvl, is_exc)
+    jobs = collections.OrderedDict()
+    def add_job(nameEn, cat, tcat, ilvl, is_exc):
+        jobs.setdefault(base_id(nameEn, ilvl, is_exc), ((nameEn, cat, tcat), ilvl, is_exc))
+
     bases = BASES[:a.limit_bases] if a.limit_bases else BASES
     exc = EXCEPTIONAL[:max(1, a.limit_bases // 10)] if a.limit_bases else EXCEPTIONAL
-    jobs = [] if a.merge_discovery else [(b, BASE_ILVL, False) for b in bases] +         [(next(x for x in BASES if x[0] == n), EXC_ILVL, True) for n in exc]
-    if not a.no_discovery and not a.limit_bases:
-        known82 = {b[0] for b in BASES}
-        equip = lambda bt: ('base', bt) in names and names[('base', bt)][3] in ('armour', 'weapon', 'accessory')
-        for bt, cls in discover_bases(BASE_ILVL).items():
-            if equip(bt) and bt not in known82:
-                cat, tcat = tcat_for(bt, cls)
-                jobs.append(((bt, cat, tcat), BASE_ILVL, False))
-        for bt, cls in discover_bases(None).items():
-            if equip(bt):
-                cat, tcat = tcat_for(bt, cls)
-                jobs.append(((bt, cat, tcat), None, False))
-    have = {x['id'] for x in existing}
-    white = list(existing)
-    for (nameEn, cat, tcat), ilvl, is_exc in jobs:
+    carried = {}   # id -> old row kept without re-pricing (fast cap / transient failure)
+    if fast:
+        rows = sorted(old_white, key=lambda x: -(x.get('medianExalted') or 0))
+        seen = collections.Counter()
+        for x in rows:
+            t = tier_of(x)
+            seen[t] += 1
+            if seen[t] > FAST_CAP[t]:
+                carried[x['id']] = x
+                continue
+            ilvl = x.get('minIlvl')
+            nameEn, cat, tcat = base_job_from_row(x)
+            add_job(nameEn, cat, tcat, ilvl, t == 'exc')
+        # make sure the curated any-ilvl (레벨 무관) tier exists even if an older file has none
+        if not a.limit_bases and not any(tier_of(x) == 'any' for x in old_white):
+            for nameEn, cat, tcat in BASES:
+                add_job(nameEn, cat, tcat, None, False)
+    else:
+        for b in bases:
+            add_job(b[0], b[1], b[2], BASE_ILVL, False)
+        for n in exc:
+            b = next(x for x in BASES if x[0] == n)
+            add_job(b[0], b[1], b[2], EXC_ILVL, True)
+        # curated bases at any item level (레벨 무관)
+        for b in bases:
+            add_job(b[0], b[1], b[2], None, False)
+        # previously listed bases (discovered earlier or curated) are kept in the rotation
+        if not a.limit_bases:
+            for x in old_white:
+                t = tier_of(x)
+                nameEn, cat, tcat = base_job_from_row(x)
+                if t == 'exc':
+                    add_job(nameEn, cat, tcat, x.get('minIlvl') or EXC_ILVL, True)
+                elif t == 'any':
+                    add_job(nameEn, cat, tcat, None, False)
+                else:
+                    add_job(nameEn, cat, tcat, x.get('minIlvl') or BASE_ILVL, False)
+        if not a.no_discovery and not a.limit_bases:
+            known82 = {b[0] for b in BASES}
+            for bt, cls in discover_bases(BASE_ILVL).items():
+                if equip(bt) and bt not in known82:
+                    cat, tcat = tcat_for(bt, cls)
+                    add_job(bt, cat, tcat, BASE_ILVL, False)
+            for bt, cls in discover_bases(None).items():
+                if equip(bt):
+                    cat, tcat = tcat_for(bt, cls)
+                    add_job(bt, cat, tcat, None, False)
+    log(f'base jobs: {len(jobs)} (+{len(carried)} carried over)')
+
+    white = []
+    for id_, ((nameEn, cat, tcat), ilvl, is_exc) in jobs.items():
         m = names.get(('base', nameEn))
         if not m:
             log('  SKIP base not in trade data:', nameEn)
             continue
-        id_ = f"{slug(nameEn)}_{ilvl or 'any'}" + ('_exc' if is_exc else '')
-        if id_ in have:
-            continue
-        have.add(id_)
         body = make_query(nameEn, rarity='normal', ilvl=ilvl, quality=21 if is_exc else None)
         res = price_item(league, body, price_ex)
         if not res or 'minEx' not in res:
             log('  no price', nameEn, ilvl, res)
+            # transient failure (search error) -> keep the previous row; 'few'/'unpriced' -> drop
+            if id_ in old_by_id and (res is None):
+                carried[id_] = old_by_id[id_]
             continue
         subEn = SHIELD_EN.get(tcat, cat_en.get(tcat, tcat))
         subKo = SHIELD_KO.get(tcat, cat_ko.get(tcat, subEn))
@@ -565,15 +660,23 @@ def main():
         rw = row(id_, nameEn, m[0], 'exceptional' if is_exc else cat, subEn, subKo, ilvl, body, res, extra)
         rw['minIlvl'] = ilvl
         white.append(rw)
-        log(f"  base {nameEn:28s} ilvl={ilvl} {res['medianEx']:9.1f} ex  n={res['listings']}")
+        log(f"  base {nameEn:28s} ilvl={ilvl}{' exc' if is_exc else ''} {res['medianEx']:9.1f} ex  n={res['listings']}")
+    priced_ids = {x['id'] for x in white}
+    white += [x for i, x in carried.items() if i not in priced_ids]
     # (C) same base at any-ilvl and ilvl82+: keep 82+ only if it costs >= 1.5x the any-ilvl price
-    anyp = {x['nameEn']: x['medianExalted'] for x in white if x.get('minIlvl') is None and x['category'] != 'exceptional'}
+    anyp = {x['nameEn']: x['medianExalted'] for x in white if tier_of(x) == 'any'}
     white = [x for x in white if not (x.get('minIlvl') == BASE_ILVL and x['category'] != 'exceptional'
                                       and x['nameEn'] in anyp and x['medianExalted'] < 1.5 * anyp[x['nameEn']])]
 
-    # unique candidates: curated + discovery of expensive listings
-    ulist = [] if a.merge_discovery else list(dict.fromkeys(UNIQUES))
-    if not a.no_discovery and not a.limit_uniques and not a.merge_discovery:
+    # unique candidates: previously listed + curated (+ discovery of expensive listings in full mode)
+    ulist = []
+    if not a.limit_uniques:
+        ulist += [((x.get('tradeQuery') or {}).get('name') or x['nameEn']) for x in
+                  sorted(old_uniq, key=lambda x: -(x.get('medianExalted') or 0))]
+    if not fast:
+        ulist += list(UNIQUES)
+    ulist = list(dict.fromkeys(ulist))
+    if not fast and not a.no_discovery and not a.limit_uniques:
         for min_div in (5, 50):
             body = {'query': {'status': {'option': STATUS}, 'stats': [{'type': 'and', 'filters': []}],
                               'filters': {'type_filters': {'filters': {'rarity': {'option': 'unique'}}},
@@ -588,7 +691,13 @@ def main():
             ulist += new
     if a.limit_uniques:
         ulist = ulist[:a.limit_uniques]
-    uniq = list(old_uniques) if a.merge_discovery and existing else []
+    ucarried = []
+    if fast and len(ulist) > FAST_CAP['uniq']:
+        keep_names = set(ulist[:FAST_CAP['uniq']])
+        ucarried = [x for x in old_uniq if ((x.get('tradeQuery') or {}).get('name') or x['nameEn']) not in keep_names]
+        ulist = ulist[:FAST_CAP['uniq']]
+    log(f'unique jobs: {len(ulist)} (+{len(ucarried)} carried over)')
+    uniq = []
     for n in ulist:
         m = names.get(('unique', n))
         if not m:
@@ -599,6 +708,8 @@ def main():
         res = price_item(league, body, price_ex)
         if not res or 'minEx' not in res:
             log('  no price', n, res)
+            if res is None and slug(n) in old_by_id:
+                ucarried.append(old_by_id[slug(n)])
             continue
         cat = grp if grp in ('armour', 'weapon', 'accessory', 'jewel', 'flask') else 'other'
         bl = next(g for g in e if g['id'] == grp)['label']
@@ -606,8 +717,15 @@ def main():
         uniq.append(row(slug(n), n, nameKo, cat, bl, bk, None, body, res,
                         {'baseTypeEn': typeEn, 'baseTypeKo': typeKo}))
         log(f"  uniq {n:28s} {res['medianEx']:9.1f} ex  n={res['listings']}")
+    uids = {x['id'] for x in uniq}
+    uniq += [x for x in ucarried if x['id'] not in uids]
 
-    white = sorted([x for x in white if x['medianExalted'] >= cutoff], key=lambda x: -x['medianExalted'])
+    def keep_white(x):
+        # 레벨 무관 (any item level) tier: >= 5 Exalted; ilvl 82+ / exceptional: >= 1 Chaos
+        return x['medianExalted'] >= (ANY_MIN_EXALTED if tier_of(x) == 'any' else cutoff)
+    white = sorted([x for x in white if keep_white(x)], key=lambda x: -x['medianExalted'])
+    ids = [x['id'] for x in white]
+    assert len(ids) == len(set(ids)), 'duplicate white base ids'
     uniq = sorted([x for x in uniq if x['medianExalted'] >= cutoff], key=lambda x: -x['medianExalted'])[:MAX_UNIQUES]
     if unknown:
         log('unconverted currencies', dict(unknown))
@@ -621,9 +739,9 @@ def main():
         'minPriceExalted': round(cutoff, 2),
         'baselineDate': baseline_date,
         'source': 'Official PoE2 trade site (pathofexile.com / poe.kakaogames.com) + GGG Currency Exchange',
-        'method': 'Instant-buyout/online listings sorted by price; 3rd-7th cheapest of first 10 (2 cheapest dropped as outliers): min = 3rd, median = median(3rd..7th). Prices converted to Exalted via hourly Currency Exchange. Items below 1 Chaos are dropped. White bases: curated ilvl82+ list + daily discovery of normal bases listed >= 2 chaos / 1 divine (minIlvl null = any item level).',
-        'refreshNoteKo': '3시간마다 자동 갱신',
-        'refreshNoteEn': 'Updated automatically every 3 hours',
+        'method': 'Instant-buyout/online listings sorted by price; 3rd-7th cheapest of first 10 (2 cheapest dropped as outliers): min = 3rd, median = median(3rd..7th). Prices converted to Exalted via hourly Currency Exchange. Items below 1 Chaos are dropped. White bases: curated ilvl82+ list + discovery of normal bases listed >= 2 chaos / 1 divine; any item level (minIlvl null) bases kept when median >= 5 Exalted. Prices re-checked hourly, discovery twice a day.',
+        'refreshNoteKo': '매시간 자동 갱신',
+        'refreshNoteEn': 'Auto-updated hourly',
         'tradeQueryCommon': {
             'note': 'full query = {"query": {**tradeQuery, "status": status}, "sort": sort}; open = searchUrl + urlencode(json)',
             'status': {'option': STATUS}, 'sort': {'price': 'asc'},
@@ -641,7 +759,11 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     open(tmp, 'w', encoding='utf-8').write(js)
     os.replace(tmp, a.out)
-    log(f'wrote {a.out} {len(js.encode())} bytes, bases={len(white)} uniques={len(uniq)}')
+    n_any = sum(1 for x in white if tier_of(x) == 'any')
+    n_high = sum(1 for x in white if tier_of(x) == 'high')
+    n_exc = sum(1 for x in white if tier_of(x) == 'exc')
+    log(f'wrote {a.out} {len(js.encode())} bytes, bases={len(white)} (ilvl82+={n_high} any={n_any} exc={n_exc}) '
+        f'uniques={len(uniq)} mode={"fast" if fast else "full"} elapsed={time.time() - t_start:.0f}s')
 
 if __name__ == '__main__':
     main()

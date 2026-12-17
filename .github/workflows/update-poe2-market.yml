@@ -1,9 +1,18 @@
 name: Update PoE2 market rankings
 
+# fast  = hourly: refresh currency rates + re-price items already in poe2/db/market_rankings.json (no discovery)
+# full  = once a day: fast work + discovery of new popular white bases (ilvl 82+ and any item level) and expensive uniques
 on:
   schedule:
-    - cron: '0 */3 * * *'   # every 3 hours: 00,03,06,09,12,15,18,21 UTC = 09,12,15,18,21,00,03,06 KST
+    - cron: '0 * * * *'        # hourly fast refresh (every hour at :00 UTC = :00 KST)
+    - cron: '30 19 * * *'       # discovery once a day: 19:30 UTC = 04:30 KST (late night in Korea)
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'fast = hourly re-price only, full = re-price + discovery'
+        type: choice
+        options: [fast, full]
+        default: fast
 
 permissions:
   contents: write
@@ -15,7 +24,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -23,10 +32,29 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Choose mode
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            MODE="${INPUT_MODE:-fast}"
+          elif [ "$SCHEDULE" = "30 19 * * *" ]; then
+            MODE="full"
+          else
+            MODE="fast"
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "Mode: $MODE (event=$EVENT_NAME schedule='$SCHEDULE')"
+
       - name: Build market_rankings.json (official PoE2 trade API)
-        run: python3 poe2/scripts/build_rankings.py --out poe2/db/market_rankings.json
+        run: python3 poe2/scripts/build_rankings.py --mode "${{ steps.mode.outputs.mode }}" --out poe2/db/market_rankings.json
 
       - name: Commit & push if changed
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
         run: |
           if git diff --quiet -- poe2/db/market_rankings.json; then
             echo "No changes"; exit 0
@@ -34,6 +62,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add poe2/db/market_rankings.json
-          git commit -m "PoE2 market rankings: update $(TZ=Asia/Seoul date +%Y-%m-%d)"
-          git pull --rebase origin ${{ github.ref_name }}
-          git push
+          git commit -m "PoE2 market rankings: ${MODE} update $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')"
+          for i in 1 2 3; do
+            git pull --rebase origin ${{ github.ref_name }} && git push && exit 0
+            sleep 5
+          done
+          echo "push failed"; exit 1
