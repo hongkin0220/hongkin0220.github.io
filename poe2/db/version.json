@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-17",
+  "files": {
+    "poe_ocr_db.json": {
+      "url": "poe_ocr_db.json.gz",
+      "sha256": "d43ee025948c239e145f1f5cb77c2a565ec7a1c8da3187c3dc29befea747c66c",
+      "gzipSha256": "85987efa6d56f652ca8723794d1a8617293274c581509f6d8618416ec49de722",
+      "bytes": 324699
+    },
+    "cx_catalog.json": {
+      "url": "cx_catalog.json.gz",
+      "sha256": "450eae922d82fdecf892ea22c6c9285cebd6524179559467068ab042c2630c40",
+      "gzipSha256": "41d8cc43e9a188c7dd43babc2a75c2880fd3ac57436d143349494cde83155679",
+      "bytes": 39290
+    }
+  }
+}
