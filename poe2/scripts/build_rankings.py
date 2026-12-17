@@ -15,9 +15,9 @@ Usage: python3 poe2/scripts/build_rankings.py --out poe2/db/market_rankings.json
   --mode fast (hourly):  refresh currency rates and re-price the items already in --out only (no discovery sweep).
          Items found by an earlier full run are kept.
 White bases:
-  * ilvl 82+ tier (minIlvl 82, exceptional quality>=21 with minIlvl 81), kept when median >= 1 Chaos
+  * ilvl 82+ tier (minIlvl 82, exceptional quality>=21 with minIlvl 81), kept when median >= 1 Exalted (WHITE_MIN_EXALTED)
   * 'any item level' / 레벨 무관 tier (minIlvl null): every curated + previously listed base is also priced without an
-    item-level filter and kept when median >= 5 Exalted (ANY_MIN_EXALTED). IDs: <slug>_82 / <slug>_81_exc / <slug>_any.
+    item-level filter and kept when median >= 1 Exalted (WHITE_MIN_EXALTED). IDs: <slug>_82 / <slug>_81_exc / <slug>_any.
 """
 import argparse, collections, datetime, gzip, json, os, re, statistics, sys, time, urllib.error, urllib.parse, urllib.request
 
@@ -45,10 +45,12 @@ MIN_EXALTED_FALLBACK = 10.0   # cutoff if no chaos rate; normally cutoff = 1 Cha
 CHAOS_META = 'Metadata/Items/Currency/CurrencyRerollRare'
 MAX_UNIQUES = 50
 MIN_RESULTS = 5            # fewer bases/uniques than this => keep old JSON, exit 2
-ANY_MIN_EXALTED = 5.0      # 'any item level' (레벨 무관, minIlvl null) white bases: keep when median >= 5 Exalted
+WHITE_MIN_EXALTED = 1.0    # every white-base tier (레벨 무관 / ilvl 82+ / exceptional): keep when median >= 1 Exalted
+                           # (the app has its own min-price filter: 1/5/10/50 Ex, 1 Div, custom)
+ANY_MIN_EXALTED = WHITE_MIN_EXALTED
 # hourly fast refresh: re-price at most this many rows per tier (most expensive first); rows beyond the cap are
 # carried over unchanged so the hourly run always stays well below the 60 min job timeout.
-FAST_CAP = {'high': 45, 'any': 40, 'exc': 10, 'uniq': 50}
+FAST_CAP = {'high': 60, 'any': 60, 'exc': 10, 'uniq': 50}
 
 # --- curated endgame white bases (top drop-level per defence type / weapon class + popular crafting accessories)
 # (nameEn, category, tradeCategory)
@@ -503,10 +505,11 @@ def main():
         return d
 
     def discover_bases(ilvl):
-        """Normal-rarity listings priced >= 2 chaos / >= 1 divine (ilvl 82+), or >= 5 Exalted / >= 1 divine (any ilvl);
+        """Normal-rarity listings priced >= 1 Exalted / >= 2 chaos / >= 1 divine (ilvl 82+), or >= 1 / >= 5 Exalted / >= 1 divine (any ilvl);
         base types seen >= 2 times in the fetched results."""
         found, ok = {}, set()
-        bands = (('chaos', 2), ('divine', 1)) if ilvl else (('exalted', ANY_MIN_EXALTED), ('divine', 1))
+        bands = ((('exalted', WHITE_MIN_EXALTED), ('chaos', 2), ('divine', 1)) if ilvl else
+                 (('exalted', WHITE_MIN_EXALTED), ('exalted', 5), ('divine', 1)))
         for opt, mn in bands:
             tf = {'rarity': {'option': 'normal'}}
             if ilvl:
@@ -721,8 +724,8 @@ def main():
     uniq += [x for x in ucarried if x['id'] not in uids]
 
     def keep_white(x):
-        # 레벨 무관 (any item level) tier: >= 5 Exalted; ilvl 82+ / exceptional: >= 1 Chaos
-        return x['medianExalted'] >= (ANY_MIN_EXALTED if tier_of(x) == 'any' else cutoff)
+        # all white-base tiers (레벨 무관 / ilvl 82+ / exceptional): >= 1 Exalted (uniques keep the 1 Chaos cutoff)
+        return x['medianExalted'] >= WHITE_MIN_EXALTED
     white = sorted([x for x in white if keep_white(x)], key=lambda x: -x['medianExalted'])
     ids = [x['id'] for x in white]
     assert len(ids) == len(set(ids)), 'duplicate white base ids'
@@ -737,9 +740,10 @@ def main():
         'divineToExalted': round(div, 1),
         'chaosToExalted': round(chaos_ex, 2) if chaos_ex else None,
         'minPriceExalted': round(cutoff, 2),
+        'whiteMinPriceExalted': WHITE_MIN_EXALTED,
         'baselineDate': baseline_date,
         'source': 'Official PoE2 trade site (pathofexile.com / poe.kakaogames.com) + GGG Currency Exchange',
-        'method': 'Instant-buyout/online listings sorted by price; 3rd-7th cheapest of first 10 (2 cheapest dropped as outliers): min = 3rd, median = median(3rd..7th). Prices converted to Exalted via hourly Currency Exchange. Items below 1 Chaos are dropped. White bases: curated ilvl82+ list + discovery of normal bases listed >= 2 chaos / 1 divine; any item level (minIlvl null) bases kept when median >= 5 Exalted. Prices re-checked hourly, discovery twice a day.',
+        'method': 'Instant-buyout/online listings sorted by price; 3rd-7th cheapest of first 10 (2 cheapest dropped as outliers): min = 3rd, median = median(3rd..7th). Prices converted to Exalted via hourly Currency Exchange. Uniques below 1 Chaos are dropped. White bases: curated ilvl82+ list + discovery of normal bases listed >= 1 Exalted / 2 chaos / 1 divine; any item level (minIlvl null) bases too; every white base kept when median >= 1 Exalted. Prices re-checked hourly, discovery twice a day.',
         'refreshNoteKo': '매시간 자동 갱신',
         'refreshNoteEn': 'Auto-updated hourly',
         'tradeQueryCommon': {
