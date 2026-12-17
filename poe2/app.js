@@ -10,7 +10,7 @@
   // Expected proxy contract (forwards to GGG trade, adds CORS headers):
   //   POST {PROXY}/search?realm=kakao|global&league=<league>   body = trade search JSON  -> {id, total, result:[ids]}
   //   GET  {PROXY}/fetch?realm=kakao|global&ids=<id1,..,id10>&query=<searchId>          -> {result:[...]}
-  const MY_SHOP_PROXY_URL = '';
+  const MY_SHOP_PROXY_URL = 'https://poe2-shop-proxy.hongkin0220.workers.dev';
   // Store links: fill when published (empty = "출시 준비 중" badges).
   const STORE_LINKS = { play: '', appStore: '' };
 
