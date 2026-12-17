@@ -116,12 +116,28 @@ def log(*a):
 
 # ---------------------------------------------------------------- rate limiting
 class RateLimiter:
-    """Per-policy sliding windows from X-Rate-Limit-<rules> / -State headers, with a 1-request safety margin."""
+    """Per-policy sliding windows from X-Rate-Limit-<rules> / -State headers, with a conservative safety margin.
+
+    Headroom per rule (mx, period): stop at mx-2 when mx >= 4, mx-1 when mx is 2..3, else 1, so we pause
+    before hitting mx (avoids the long 429 penalty) and leave 1-2 requests for the user's own trade
+    searches on the same home IP. Plus a minimum spacing between requests and a buffer on window resets.
+    """
+    MIN_INTERVAL = 1.5   # seconds between consecutive trade API requests (search/fetch)
+    RESET_BUFFER = 1.5   # extra seconds after a window reset before using it again
+
+    @staticmethod
+    def safe_limit(mx):
+        if mx >= 4:
+            return max(1, mx - 2)
+        if mx >= 2:
+            return max(1, mx - 1)
+        return 1
     DEFAULTS = {'search': [(5, 10), (15, 60), (30, 300)], 'fetch': [(12, 4), (16, 12)]}
 
     def __init__(self):
         self.rules = {k: list(v) for k, v in self.DEFAULTS.items()}
         self.hist = collections.defaultdict(list)
+        self.last_req = 0.0
 
     def wait(self, pol):
         while True:
@@ -130,13 +146,16 @@ class RateLimiter:
             longest = max(p for _, p in self.rules[pol])
             self.hist[pol] = h = [t for t in h if now - t < longest + 2]
             sleep = 0.0
+            if self.last_req:
+                sleep = max(sleep, self.last_req + self.MIN_INTERVAL - now)
             for mx, per in self.rules[pol]:
-                lim = max(1, mx - 1)
+                lim = self.safe_limit(mx)
                 win = [t for t in h if now - t < per]
                 if len(win) >= lim:
-                    sleep = max(sleep, win[len(win) - lim] + per - now + 0.5)
+                    sleep = max(sleep, win[len(win) - lim] + per - now + self.RESET_BUFFER)
             if sleep <= 0:
                 h.append(now)
+                self.last_req = now
                 return
             if sleep > 5:
                 log(f'  rate-limit wait {pol} {sleep:.0f}s')
