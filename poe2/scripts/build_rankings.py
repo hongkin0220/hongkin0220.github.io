@@ -622,8 +622,8 @@ def main():
         'baselineDate': baseline_date,
         'source': 'Official PoE2 trade site (pathofexile.com / poe.kakaogames.com) + GGG Currency Exchange',
         'method': 'Instant-buyout/online listings sorted by price; 3rd-7th cheapest of first 10 (2 cheapest dropped as outliers): min = 3rd, median = median(3rd..7th). Prices converted to Exalted via hourly Currency Exchange. Items below 1 Chaos are dropped. White bases: curated ilvl82+ list + daily discovery of normal bases listed >= 2 chaos / 1 divine (minIlvl null = any item level).',
-        'refreshNoteKo': '매일 자정(00:00) 하루 1회 갱신',
-        'refreshNoteEn': 'Updated once a day at midnight (KST)',
+        'refreshNoteKo': '3시간마다 자동 갱신',
+        'refreshNoteEn': 'Updated automatically every 3 hours',
         'tradeQueryCommon': {
             'note': 'full query = {"query": {**tradeQuery, "status": status}, "sort": sort}; open = searchUrl + urlencode(json)',
             'status': {'option': STATUS}, 'sort': {'price': 'asc'},

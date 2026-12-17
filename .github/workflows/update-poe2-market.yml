@@ -2,7 +2,7 @@ name: Update PoE2 market rankings
 
 on:
   schedule:
-    - cron: '0 15 * * *'   # 15:00 UTC = 00:00 KST daily
+    - cron: '0 */3 * * *'   # every 3 hours: 00,03,06,09,12,15,18,21 UTC = 09,12,15,18,21,00,03,06 KST
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add poe2/db/market_rankings.json
-          git commit -m "PoE2 market rankings: daily update $(TZ=Asia/Seoul date +%Y-%m-%d)"
+          git commit -m "PoE2 market rankings: update $(TZ=Asia/Seoul date +%Y-%m-%d)"
           git pull --rebase origin ${{ github.ref_name }}
           git push
