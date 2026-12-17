@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>포켓 PoE2 — 카메라로 찍는 PoE2 시세 · 시세표 · 내 상점</title>
+<meta name="description" content="포켓 PoE2: 모니터 화면을 카메라로 비추면 바로 확인하는 Path of Exile 2 시세. 흰색 베이스·고유 실시간 시세표와 내 상점 매물 조회를 웹에서도 확인하세요.">
+<meta name="theme-color" content="#0C0B09">
+<meta property="og:title" content="포켓 PoE2 (Pocket PoE2)">
+<meta property="og:description" content="카메라로 찍어 바로 확인하는 PoE2 시세, 실시간 시세표, 내 상점 매물 관리.">
+<meta property="og:image" content="https://appbee.co.kr/poe2/assets/icon-512.png">
+<meta property="og:url" content="https://appbee.co.kr/poe2/">
+<meta property="og:type" content="website">
+<link rel="canonical" href="https://appbee.co.kr/poe2/">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="assets/favicon-64.png" sizes="64x64" type="image/png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="stylesheet" href="styles.css">
+<!--
+  Google AdSense (optional, later): after approval, add the AdSense loader script here, e.g.
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script>
+  Ads must NOT appear on the 앱 소개 (landing) tab. A commented slot is prepared below the 시세표 table.
+-->
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">본문으로 건너뛰기</a>
+
+<header class="topbar" id="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#intro" data-tab-link="intro">
+      <img src="assets/icon-180.png" width="36" height="36" alt="">
+      <span class="brand-name"><span data-i18n="brand">포켓 PoE2</span></span>
+      <span class="brand-by">by Appbee</span>
+    </a>
+    <nav class="tabs" role="tablist" aria-label="메뉴">
+      <a href="#intro" role="tab" data-tab-link="intro" id="tab-intro" aria-controls="panel-intro"><span data-i18n="tabIntro">앱 소개</span></a>
+      <a href="#market" role="tab" data-tab-link="market" id="tab-market" aria-controls="panel-market"><span data-i18n="tabMarket">시세표</span></a>
+      <a href="#shop" role="tab" data-tab-link="shop" id="tab-shop" aria-controls="panel-shop"><span data-i18n="tabShop">내 상점</span></a>
+    </nav>
+    <div class="topbar-right">
+      <div class="lang" role="group" aria-label="Language / 언어">
+        <button type="button" data-lang="ko" aria-pressed="true">KR</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <a class="cta" href="#download" id="topCta" data-track="download_cta_top"><span data-i18n="ctaTop">앱 출시 준비 중</span></a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ======================= TAB 1: 앱 소개 ======================= -->
+  <section class="panel" id="panel-intro" role="tabpanel" aria-labelledby="tab-intro" data-panel="intro">
+    <div class="hero wrap">
+      <div class="hero-copy">
+        <span class="eyebrow" data-i18n="heroEyebrow">Path of Exile 2 · 카카오 / 글로벌 서버</span>
+        <h1 data-i18n-html="heroTitle">카메라로 찍으면<br><em>바로 보이는</em> PoE2 시세</h1>
+        <p class="lead" data-i18n="heroLead">게임 화면을 휴대폰 카메라로 비추면 아이템을 인식해 거래소 시세를 즉시 알려드려요. 흰색 베이스·고유 시세표와 내 상점 매물 관리까지 한 앱에서.</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#download" data-track="download_cta_hero"><span data-i18n="heroCta1">앱 다운로드 안내</span></a>
+          <a class="btn ghost" href="#market" data-tab-link="market"><span data-i18n="heroCta2">웹 시세표 보기</span></a>
+        </div>
+        <ul class="hero-points">
+          <li data-i18n="heroP1">공식 · 카카오 거래소 데이터</li>
+          <li data-i18n="heroP2">한국어 / English</li>
+          <li data-i18n="heroP3">로그인 없이 내 상점 조회</li>
+        </ul>
+      </div>
+      <div class="hero-visual" aria-hidden="true">
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="scan-top"><img src="assets/icon-180.png" width="22" height="22" alt=""><span data-i18n="brand">포켓 PoE2</span></div>
+            <div class="scan-view">
+              <div class="scan-frame"></div>
+              <div class="scan-item">
+                <div class="scan-item-name">세케마 샌들</div>
+                <div class="scan-item-sub">Sekhema Sandals · ilvl 82+</div>
+              </div>
+              <div class="scan-line"></div>
+            </div>
+            <div class="scan-result">
+              <div class="scan-result-label" data-i18n="mockPrice">거래소 시세</div>
+              <div class="scan-result-price" id="mockPrice">—</div>
+              <div class="scan-result-links"><span data-i18n="officialTrade">공식 거래소</span><span data-i18n="kakaoTrade">카카오 거래소</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="float-card" id="mockCard"></div>
+      </div>
+    </div>
+
+    <div class="wrap section">
+      <h2 class="section-title" data-i18n="featuresTitle">주요 기능</h2>
+      <div class="features">
+        <article class="feature">
+          <div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg></div>
+          <h3 data-i18n="f1t">카메라 시세 스캔</h3>
+          <p data-i18n="f1d">모니터나 TV에 띄운 게임 화면을 비추면 아이템을 인식하고, 공식·카카오 거래소 시세를 바로 보여드려요. 게임 화면을 가리거나 따로 검색할 필요가 없어요.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg></div>
+          <h3 data-i18n="f2t">실시간 시세표</h3>
+          <p data-i18n="f2d">화폐 · 흰색 베이스 · 고유 아이템 시세를 한눈에. 1엑잘 이상 거래되는 흰색 베이스를 레벨 무관 / ilvl 82+ / 퀄리티 21%+로 나눠 모으고, 매시간 자동으로 갱신해요.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M4 9l1.5-4h13L20 9M4 9h16v3a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0V9zM6 14v6h12v-6"/></svg></div>
+          <h3 data-i18n="f3t">내 상점 매물 조회</h3>
+          <p data-i18n="f3d">계정명#태그만 입력하면 지금 판매 중인 내 아이템, 가격, 등록 후 지난 시간을 한 화면에서 확인해요. 오래 안 팔린 매물도 바로 눈에 띄어요.</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></div>
+          <h3 data-i18n="f4t">공식 · 카카오 거래소 바로가기</h3>
+          <p data-i18n="f4d">시세표의 아이템마다 공식 거래소와 카카오 거래소 검색 링크가 바로 열려요. 카카오 거래소는 한국어 아이템 이름으로 검색돼요.</p>
+        </article>
+      </div>
+    </div>
+
+    <div class="wrap section">
+      <div class="web-promo">
+        <div>
+          <h2 class="section-title" data-i18n="webTitle">웹에서도 시세표를 바로 볼 수 있어요</h2>
+          <p data-i18n="webDesc">듀얼 모니터로 게임하면서 옆 화면에 띄워 두세요. 앱과 같은 시세 데이터, 같은 최소 가격 필터를 그대로 쓸 수 있어요.</p>
+        </div>
+        <div class="web-promo-actions">
+          <a class="btn primary" href="#market" data-tab-link="market" data-i18n="tabMarket">시세표</a>
+          <a class="btn ghost" href="#shop" data-tab-link="shop" data-i18n="tabShop">내 상점</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap section" id="download">
+      <div class="download">
+        <img src="assets/icon-180.png" width="72" height="72" alt="" class="download-icon">
+        <h2 data-i18n="dlTitle">포켓 PoE2 다운로드</h2>
+        <p class="dl-status"><span class="dot"></span><span data-i18n="dlStatus">Android / iOS 출시 준비 중</span></p>
+        <div class="badges">
+          <div class="badge" aria-disabled="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5v17l10-8.5z"/><path d="M14 12l3.2-2.7L6 3.6zM14 12l3.2 2.7L6 20.4z"/><path d="M17.2 9.3L20 11a1.2 1.2 0 0 1 0 2l-2.8 1.7L14.8 12z"/></svg>
+            <span><small>Google Play</small><b data-i18n="soon">출시 준비 중</b></span>
+          </div>
+          <div class="badge" aria-disabled="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.8-.8-3-.8c-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7 2-1.1 2.8-2.2c.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.5-1-2.5-3.9zM14.2 5.6c.6-.8 1.1-1.9 1-3-.9 0-2 .6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z"/></svg>
+            <span><small>App Store</small><b data-i18n="soon">출시 준비 중</b></span>
+          </div>
+        </div>
+        <p class="dl-note" data-i18n="dlNote">스토어 출시 전에는 Android 테스트용 APK로 먼저 사용하고 있어요. 스토어 링크가 열리면 이 자리에 바로 연결할게요.</p>
+      </div>
+    </div>
+
+    <footer class="footer wrap">
+      <a href="https://appbee.co.kr/" class="footer-brand">appbee</a>
+      <p data-i18n="footerNote">포켓 PoE2는 appbee Soft가 만든 비공식 팬 도구이며, Grinding Gear Games와 관련이 없습니다. Path of Exile은 Grinding Gear Games의 상표입니다.</p>
+      <p class="footer-links"><a href="https://appbee.co.kr/" data-i18n="footerHome">appbee 홈페이지</a> · <a href="https://www.pathofexile.com/trade2" target="_blank" rel="noopener" data-i18n="officialTrade">공식 거래소</a> · <a href="https://poe.kakaogames.com/trade2" target="_blank" rel="noopener" data-i18n="kakaoTrade">카카오 거래소</a></p>
+    </footer>
+  </section>
+
+  <!-- ======================= TAB 2: 시세표 ======================= -->
+  <section class="panel" id="panel-market" role="tabpanel" aria-labelledby="tab-market" data-panel="market" hidden>
+    <div class="wrap market">
+      <div class="status" id="statusBar">
+        <div class="status-league">
+          <span class="status-label" data-i18n="league">리그</span>
+          <strong id="stLeague">—</strong>
+        </div>
+        <div class="status-rates">
+          <span class="rate"><i class="orb divine"></i><span id="stDiv">—</span></span>
+          <span class="rate"><i class="orb chaos"></i><span id="stChaos">—</span></span>
+        </div>
+        <div class="status-updated">
+          <span class="status-label" data-i18n="updated">업데이트</span>
+          <strong id="stUpdated">—</strong>
+          <span class="status-note" id="stNote"></span>
+        </div>
+        <button type="button" class="refresh" id="refreshBtn" aria-label="새로고침">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>
+          <span data-i18n="refresh">새로고침</span>
+        </button>
+      </div>
+      <div class="notice" id="marketNotice" hidden></div>
+
+      <div class="subtabs" role="tablist" aria-label="시세 종류">
+        <button type="button" role="tab" data-sub="white" aria-selected="true"><span data-i18n="whiteBases">흰색 베이스</span></button>
+        <button type="button" role="tab" data-sub="unique" aria-selected="false"><span data-i18n="uniques">고유</span></button>
+        <button type="button" role="tab" data-sub="currency" aria-selected="false"><span data-i18n="currency">화폐</span></button>
+      </div>
+
+      <div id="rankControls">
+        <div class="pill-row" id="tierRow" role="group" aria-label="분류"></div>
+        <div class="pill-row minprice-row" id="minRow" role="group" aria-label="최소 가격"></div>
+        <div class="pill-row" id="catRow" role="group" aria-label="아이템 분류"></div>
+        <div class="tools">
+          <label class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+            <input type="search" id="searchInput" autocomplete="off" spellcheck="false">
+            <button type="button" class="search-clear" id="searchClear" hidden aria-label="지우기">×</button>
+          </label>
+          <label class="sort">
+            <span class="sr" data-i18n="sortLabel">정렬</span>
+            <select id="sortSelect">
+              <option value="priceDesc" data-i18n="sortDesc">높은 가격순</option>
+              <option value="priceAsc" data-i18n="sortAsc">낮은 가격순</option>
+              <option value="listings" data-i18n="sortListings">매물순</option>
+            </select>
+          </label>
+          <span class="count" id="itemCount">—</span>
+        </div>
+      </div>
+
+      <div id="rankList" class="rank-list" aria-live="polite"></div>
+      <div id="currencyView" class="currency-view" hidden></div>
+
+      <p class="method" id="methodNote"></p>
+
+      <!--
+        ▼ AdSense placeholder (시세표 아래, 가이드 위). 승인 후 아래 주석을 풀고 슬롯 ID를 넣으세요.
+          앱 소개 탭에는 광고를 넣지 않습니다.
+        <div class="ad-slot">
+          <ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-XXXXXXXXXXXXXXXX"
+               data-ad-slot="XXXXXXXXXX" data-ad-format="auto" data-full-width-responsive="true"></ins>
+          <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+        </div>
+      -->
+
+      <section class="guide" id="guide">
+        <h2 data-i18n="guideTitle">PoE2 시세 &amp; 거래 가이드</h2>
+        <div class="guide-grid">
+          <article>
+            <h3 data-i18n="g1t">시세는 어떻게 계산되나요?</h3>
+            <p data-i18n="g1d">공식 거래소의 즉시 구매(온라인) 매물을 가격순으로 정렬한 뒤, 너무 싸게 잘못 올라온 경우를 걸러내기 위해 가장 싼 2개를 제외해요. 최저가는 3번째 매물, 시세는 3~7번째 매물의 중앙값이에요. 모든 가격은 시간당 화폐 거래소 환율로 엑잘 기준으로 환산돼요.</p>
+          </article>
+          <article>
+            <h3 data-i18n="g2t">레벨 무관 · ilvl 82+ · 퀄리티 21%+ 는 뭐가 다른가요?</h3>
+            <p data-i18n="g2d">흰색(일반) 베이스는 아이템 레벨과 퀄리티에 따라 가격이 크게 달라져요. 레벨 무관은 아이템 레벨 조건 없이 거래되는 베이스, ilvl 82+는 아이템 레벨 82 이상 매물, 퀄리티 21%+는 퀄리티 21% 이상(ilvl 81 이상) 매물 기준이에요.</p>
+          </article>
+          <article>
+            <h3 data-i18n="g3t">엑잘, 디바인, 카오스 환율은?</h3>
+            <p data-i18n="g3d">상단 상태 줄에 1 디바인과 1 카오스가 몇 엑잘인지 표시돼요. 1디바인+ 최소 가격 필터도 이 실시간 환율을 따라가요. 디바인 가격은 1디바인 이상인 아이템에만 함께 표시돼요.</p>
+          </article>
+          <article>
+            <h3 data-i18n="g4t">공식 거래소와 카카오 거래소</h3>
+            <p data-i18n="g4d">각 아이템의 거래소 버튼을 누르면 같은 조건(희귀도, 아이템 레벨, 퀄리티)으로 검색된 거래소 페이지가 새 탭에서 열려요. 카카오 거래소 링크는 한국어 아이템 이름으로 검색돼요.</p>
+          </article>
+          <article>
+            <h3 data-i18n="g5t">시세는 얼마나 자주 바뀌나요?</h3>
+            <p data-i18n="g5d">시세표는 매시간 가격이 갱신되고, 하루 한 번 새벽에 새로 거래되는 아이템을 찾아 목록에 추가해요. 새로고침 버튼으로 언제든 최신 데이터를 다시 불러올 수 있어요.</p>
+          </article>
+          <article>
+            <h3 data-i18n="g6t">최소 가격 필터는 저장되나요?</h3>
+            <p data-i18n="g6d">네. 흰색 베이스와 고유의 최소 가격 선택은 각각 따로 이 브라우저에 저장돼서, 다음에 다시 열어도 그대로 유지돼요.</p>
+          </article>
+        </div>
+      </section>
+    </div>
+    <footer class="footer wrap">
+      <a href="https://appbee.co.kr/" class="footer-brand">appbee</a>
+      <p data-i18n="footerNote">포켓 PoE2는 appbee Soft가 만든 비공식 팬 도구이며, Grinding Gear Games와 관련이 없습니다. Path of Exile은 Grinding Gear Games의 상표입니다.</p>
+    </footer>
+  </section>
+
+  <!-- ======================= TAB 3: 내 상점 ======================= -->
+  <section class="panel" id="panel-shop" role="tabpanel" aria-labelledby="tab-shop" data-panel="shop" hidden>
+    <div class="wrap shop">
+      <div class="shop-head">
+        <h1 data-i18n="shopTitle">내 상점</h1>
+        <p data-i18n="shopLead">계정명#태그로 지금 판매 중인 내 매물을 한눈에 확인하세요. 로그인은 필요 없어요.</p>
+      </div>
+
+      <form class="shop-form" id="shopForm" autocomplete="off">
+        <label class="field field-account">
+          <span data-i18n="account">계정명</span>
+          <input type="text" id="shopAccount" placeholder="Name#1234" spellcheck="false" autocapitalize="off">
+        </label>
+        <label class="field">
+          <span data-i18n="server">서버</span>
+          <select id="shopRealm">
+            <option value="kakao" data-i18n="serverKakao">카카오</option>
+            <option value="global" data-i18n="serverGlobal">글로벌</option>
+          </select>
+        </label>
+        <label class="field">
+          <span data-i18n="league">리그</span>
+          <select id="shopLeague"></select>
+        </label>
+        <button type="submit" class="btn primary shop-submit" id="shopLookup" data-i18n="lookup">조회</button>
+      </form>
+      <div class="recent" id="shopRecent" hidden></div>
+
+      <div id="shopResult" class="shop-result" aria-live="polite"></div>
+    </div>
+    <footer class="footer wrap">
+      <a href="https://appbee.co.kr/" class="footer-brand">appbee</a>
+      <p data-i18n="footerNote">포켓 PoE2는 appbee Soft가 만든 비공식 팬 도구이며, Grinding Gear Games와 관련이 없습니다. Path of Exile은 Grinding Gear Games의 상표입니다.</p>
+    </footer>
+  </section>
+</main>
+
+<script src="app.js" defer></script>
+</body>
+</html>
