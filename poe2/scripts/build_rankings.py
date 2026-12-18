@@ -116,14 +116,29 @@ def log(*a):
 
 # ---------------------------------------------------------------- rate limiting
 class RateLimiter:
-    """Per-policy sliding windows from X-Rate-Limit-<rules> / -State headers, with a conservative safety margin.
+    """GGG trade API rate limiting, tracked PER RULE (per window).
 
-    Headroom per rule (mx, period): stop at mx-2 when mx >= 4, mx-1 when mx is 2..3, else 1, so we pause
-    before hitting mx (avoids the long 429 penalty) and leave 1-2 requests for the user's own trade
-    searches on the same home IP. Plus a minimum spacing between requests and a buffer on window resets.
+    Why per rule: X-Rate-Limit-Ip-State reports the hit count of each window separately, including the long
+    6-hour window (search 600:21600, fetch 1000:21600). The previous version kept ONE timestamp list per policy
+    and, when the server's 6-hour count was higher than ours, appended the missing hits stamped 'now'. Those
+    fake 'now' stamps then also filled the 10 s / 60 s / 300 s windows, so the short-window counts no longer
+    matched reality and the script kept running into 429 (Retry-After 600 s) every ~10 items.
+    Now each (policy, window) keeps its own request times, and server-reported hits that we did not send are
+    added only to that window. Server hits are placed at the time of the server's answer (the latest they can
+    have happened), so they leave the window by themselves.
+
+    Limits: every rule GGG returns is obeyed with a safety margin (mx-2 for mx >= 4, mx-1 for mx 2..3) to leave
+    room for the user's own trade searches on the same home IP, plus EXTRA_CAPS (search: at most 12 per 60 s).
+    Plus minimum spacing and a buffer after each window reset. On 429 the request waits Retry-After (or the
+    restriction time from the state header) and is retried instead of aborting the run.
     """
-    MIN_INTERVAL = 1.5   # seconds between consecutive trade API requests (search/fetch)
-    RESET_BUFFER = 1.5   # extra seconds after a window reset before using it again
+    MIN_INTERVAL = 1.5        # seconds between consecutive trade API requests (search/fetch)
+    SEARCH_MIN_INTERVAL = 0.0 # seconds between consecutive searches (0 = off; MIN_INTERVAL still applies)
+    RESET_BUFFER = 1.5        # extra seconds after a window reset before using it again
+    # own stricter caps (max requests, period seconds), applied on top of the server rules
+    EXTRA_CAPS = {'search': [(12, 60)], 'fetch': []}
+    DEFAULTS = {'search': [(5, 10, 60), (15, 60, 300), (30, 300, 1800), (600, 21600, 3600)],
+                'fetch': [(12, 4, 10), (16, 12, 300), (50, 300, 300), (1000, 21600, 1800)]}
 
     @staticmethod
     def safe_limit(mx):
@@ -132,58 +147,106 @@ class RateLimiter:
         if mx >= 2:
             return max(1, mx - 1)
         return 1
-    DEFAULTS = {'search': [(5, 10), (15, 60), (30, 300)], 'fetch': [(12, 4), (16, 12)]}
 
     def __init__(self):
-        self.rules = {k: list(v) for k, v in self.DEFAULTS.items()}
-        self.hist = collections.defaultdict(list)
+        self.rules = {k: list(v) for k, v in self.DEFAULTS.items()}   # pol -> [(mx, period, penalty)]
+        self.hist = collections.defaultdict(list)     # (pol, period) -> [request times]
+        self.blocked_until = collections.defaultdict(float)
         self.last_req = 0.0
+        self.last_search = 0.0
+
+    def _caps(self, pol):
+        caps = {}
+        for mx, per, _ban in self.rules[pol]:
+            lim = self.safe_limit(mx)
+            if per > 600:          # long windows: keep a small reserve only
+                lim = max(1, mx - 5)
+            caps[per] = min(caps.get(per, lim), lim)
+        for lim, per in self.EXTRA_CAPS.get(pol, []):
+            caps[per] = min(caps.get(per, lim), lim)
+        return sorted(caps.items())   # [(period, allowed)]
+
+    def _times(self, pol, per, now):
+        key = (pol, per)
+        h = sorted(t for t in self.hist[key] if now - t < per)
+        self.hist[key] = h
+        return h
 
     def wait(self, pol):
         while True:
             now = time.time()
-            h = self.hist[pol]
-            longest = max(p for _, p in self.rules[pol])
-            self.hist[pol] = h = [t for t in h if now - t < longest + 2]
             sleep = 0.0
+            if now < self.blocked_until[pol]:
+                sleep = self.blocked_until[pol] - now
             if self.last_req:
                 sleep = max(sleep, self.last_req + self.MIN_INTERVAL - now)
-            for mx, per in self.rules[pol]:
-                lim = self.safe_limit(mx)
-                win = [t for t in h if now - t < per]
-                if len(win) >= lim:
-                    sleep = max(sleep, win[len(win) - lim] + per - now + self.RESET_BUFFER)
+            if pol == 'search' and self.last_search:
+                sleep = max(sleep, self.last_search + self.SEARCH_MIN_INTERVAL - now)
+            for per, allowed in self._caps(pol):
+                win = self._times(pol, per, now)
+                if len(win) >= allowed:
+                    sleep = max(sleep, win[len(win) - allowed] + per - now + self.RESET_BUFFER)
             if sleep <= 0:
-                h.append(now)
+                for mx, per, _ban in self.rules[pol]:
+                    self.hist[(pol, per)].append(now)
+                for _lim, per in self.EXTRA_CAPS.get(pol, []):
+                    if all(per != p for _mx, p, _b in self.rules[pol]):
+                        self.hist[(pol, per)].append(now)
                 self.last_req = now
+                if pol == 'search':
+                    self.last_search = now
                 return
             if sleep > 5:
                 log(f'  rate-limit wait {pol} {sleep:.0f}s')
             time.sleep(sleep)
 
-    def update(self, pol, headers):
+    def update(self, pol, headers, status=200):
         rules = (headers.get('X-Rate-Limit-Rules') or '').split(',')
         new = []
+        now = time.time()
+        restricted = 0
         for r in rules:
             r = r.strip()
             spec = headers.get(f'X-Rate-Limit-{r}')
             state = headers.get(f'X-Rate-Limit-{r}-State')
             if not spec:
                 continue
-            specs = [tuple(int(x) for x in s.split(':')) for s in spec.split(',')]
-            states = [tuple(int(x) for x in s.split(':')) for s in (state or '').split(',') if s]
-            for i, (mx, per, ban) in enumerate(specs):
-                new.append((mx, per))
-                if i < len(states):
-                    hits, _, banned = states[i]
-                    if banned > 0:
-                        raise SystemExit(f'Rate-limited by server ({pol}): banned {banned}s - aborting')
-                    now = time.time()
-                    local = len([t for t in self.hist[pol] if now - t < per])
+            try:
+                specs = [tuple(int(x) for x in s.split(':')) for s in spec.split(',') if s.strip()]
+                states = [tuple(int(x) for x in s.split(':')) for s in (state or '').split(',') if s.strip()]
+            except ValueError:
+                continue
+            for i, sp in enumerate(specs):
+                if len(sp) < 2:
+                    continue
+                mx, per = sp[0], sp[1]
+                ban = sp[2] if len(sp) > 2 else 60
+                new.append((mx, per, ban))
+                if i < len(states) and states[i]:
+                    hits = states[i][0]
+                    if len(states[i]) > 2 and states[i][2] > 0:
+                        restricted = max(restricted, states[i][2])
+                    # requests the server counted in THIS window that we did not send (browser/app on the same
+                    # IP, or an earlier run): add them to this window only, stamped at the answer time.
+                    h = self.hist[(pol, per)]
+                    local = len([t for t in h if now - t < per])
                     for _ in range(max(0, hits - local)):
-                        self.hist[pol].append(now)
+                        h.append(now)
         if new:
             self.rules[pol] = new
+        if restricted > 0:
+            self.blocked_until[pol] = max(self.blocked_until[pol], now + restricted + 1)
+        if status == 429:
+            try:
+                ra = int(headers.get('Retry-After') or 0)
+            except ValueError:
+                ra = 0
+            if ra <= 0:
+                ra = max([b for _m, _p, b in self.rules[pol]] + [60])
+                ra = min(ra, 600) if ra > 600 else ra
+            self.blocked_until[pol] = max(self.blocked_until[pol], now + ra + 1)
+            return ra
+        return 0
 
 RL = RateLimiter()
 
@@ -225,20 +288,19 @@ class _S:
 S = _S()
 
 def api(method, url, pol, **kw):
-    for attempt in range(3):
+    r = None
+    for attempt in range(6):
         RL.wait(pol)
         r = S.request(method, url, timeout=40, **kw)
-        RL.update(pol, r.headers)
+        ra = RL.update(pol, r.headers, r.status_code)
         if r.status_code == 429:
-            ra = int(r.headers.get('Retry-After', '60'))
             if ra > 900:
-                raise SystemExit(f'429 with Retry-After {ra}s - aborting')
-            log(f'  429, sleeping {ra}s')
-            time.sleep(ra + 1)
+                raise SystemExit(f'429 with Retry-After {ra}s - aborting, existing JSON kept')
+            log(f'  429 ({pol}), waiting {ra}s (Retry-After)')
             continue
         if r.status_code in (403, 401):
             raise SystemExit(f'HTTP {r.status_code} from trade API (blocked?) - aborting, existing JSON kept')
-        if r.status_code >= 500:
+        if r.status_code >= 500 or r.status_code == 599:
             time.sleep(5 * (attempt + 1))
             continue
         return r
