@@ -12,14 +12,14 @@ Usage: python3 poe2/scripts/build_rankings.py --out poe2/db/market_rankings.json
          [--limit-bases N] [--limit-uniques N] [--no-discovery]
   --mode full (default): re-price every item already in --out (curated + previously discovered), run discovery of new
          popular ilvl82+ bases, new 'any item level' bases and expensive uniques, then write the merged result.
-  --mode fast (hourly):  refresh currency rates and re-price the items already in --out only (no discovery sweep).
+  --mode fast (every 4 h): refresh currency rates and re-price the items already in --out only (no discovery sweep).
          Items found by an earlier full run are kept.
 White bases:
   * ilvl 82+ tier (minIlvl 82, exceptional quality>=21 with minIlvl 81), kept when median >= 1 Exalted (WHITE_MIN_EXALTED)
   * 'any item level' / 레벨 무관 tier (minIlvl null): every curated + previously listed base is also priced without an
     item-level filter and kept when median >= 1 Exalted (WHITE_MIN_EXALTED). IDs: <slug>_82 / <slug>_81_exc / <slug>_any.
 """
-import argparse, collections, datetime, gzip, json, os, re, statistics, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, collections, datetime, gzip, json, os, re, statistics, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UA = 'PocketPoE2-MarketRankings/1.0 (appbee.co.kr; contact: hongkin0220@gmail.com)'
@@ -48,8 +48,8 @@ MIN_RESULTS = 5            # fewer bases/uniques than this => keep old JSON, exi
 WHITE_MIN_EXALTED = 1.0    # every white-base tier (레벨 무관 / ilvl 82+ / exceptional): keep when median >= 1 Exalted
                            # (the app has its own min-price filter: 1/5/10/50 Ex, 1 Div, custom)
 ANY_MIN_EXALTED = WHITE_MIN_EXALTED
-# hourly fast refresh: re-price at most this many rows per tier (most expensive first); rows beyond the cap are
-# carried over unchanged so the hourly run always stays well below the 60 min job timeout.
+# fast refresh (every 4 hours): re-price at most this many rows per tier (most expensive first); rows beyond the cap are
+# carried over unchanged so the run stays bounded.
 FAST_CAP = {'high': 60, 'any': 60, 'exc': 10, 'uniq': 50}
 
 # --- curated endgame white bases (top drop-level per defence type / weapon class + popular crafting accessories)
@@ -137,6 +137,13 @@ class RateLimiter:
     RESET_BUFFER = 1.5        # extra seconds after a window reset before using it again
     # own stricter caps (max requests, period seconds), applied on top of the server rules
     EXTRA_CAPS = {'search': [(12, 60)], 'fetch': []}
+    # Hidden limit (not advertised in GGG's rate-limit headers): since 2026-12-17 the trade API answers
+    # 429 with Retry-After 600 after roughly 16 requests within ~12 minutes (observed per endpoint).
+    # Stay at or below HIDDEN_MAX requests per HIDDEN_WINDOW seconds for search and for fetch separately.
+    HIDDEN_MAX = 14
+    HIDDEN_WINDOW = 720
+    STATE_KEEP = 21600 + 600      # keep 6 h of history (+margin) in the state file
+    STATE_DIR = os.path.expanduser('~/Library/Application Support/appbee_poe2_market')
     DEFAULTS = {'search': [(5, 10, 60), (15, 60, 300), (30, 300, 1800), (600, 21600, 3600)],
                 'fetch': [(12, 4, 10), (16, 12, 300), (50, 300, 300), (1000, 21600, 1800)]}
 
@@ -148,12 +155,76 @@ class RateLimiter:
             return max(1, mx - 1)
         return 1
 
-    def __init__(self):
+    def __init__(self, state_path=None):
         self.rules = {k: list(v) for k, v in self.DEFAULTS.items()}   # pol -> [(mx, period, penalty)]
         self.hist = collections.defaultdict(list)     # (pol, period) -> [request times]
         self.blocked_until = collections.defaultdict(float)
         self.last_req = 0.0
         self.last_search = 0.0
+        self.sent = collections.Counter()             # pol -> requests sent in this run
+        self.own = {'search': [], 'fetch': []}         # requests WE sent (persisted); server-reported extra hits are not
+        self.logged_first = set()
+        if state_path is None:
+            state_path = (os.path.join(self.STATE_DIR, 'rate_state.json') if os.path.isdir(self.STATE_DIR)
+                          else os.path.join(tempfile.gettempdir(), 'poe2_market_rate_state.json'))
+        self.state_path = state_path
+        self._load_state()
+
+    # ---- persistent request history shared by consecutive runs / processes on this Mac
+    def _load_state(self):
+        try:
+            with open(self.state_path, encoding='utf-8') as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            return
+        now = time.time()
+        n = 0
+        for pol in ('search', 'fetch'):
+            ts = sorted(float(t) for t in (st.get('sent') or {}).get(pol, []) if now - float(t) < self.STATE_KEEP)
+            if ts:
+                self._record(pol, ts)
+                self.own[pol] = ts
+                n += len(ts)
+            b = float((st.get('blocked_until') or {}).get(pol, 0) or 0)
+            if b > now:
+                self.blocked_until[pol] = b
+        if n:
+            log(f'rate state loaded from {self.state_path}: {n} earlier trade requests in the last 6 h '
+                f'(search {self.hidden_count("search")}, fetch {self.hidden_count("fetch")} in last {self.HIDDEN_WINDOW}s)')
+
+    def save_state(self):
+        if not self.state_path:
+            return
+        now = time.time()
+        st = {'savedAt': now, 'sent': {}, 'blocked_until': {}}
+        for pol in ('search', 'fetch'):
+            self.own[pol] = [t for t in self.own[pol] if now - t < self.STATE_KEEP]
+            st['sent'][pol] = sorted(round(t, 3) for t in self.own[pol])
+            st['blocked_until'][pol] = self.blocked_until[pol] if self.blocked_until[pol] > now else 0
+        try:
+            tmp = self.state_path + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(st, f)
+            os.replace(tmp, self.state_path)
+        except OSError as e:
+            log('  rate state save failed:', e)
+
+    def _periods(self, pol):
+        pers = [per for _mx, per, _b in self.rules[pol]]
+        for _lim, per in self.EXTRA_CAPS.get(pol, []):
+            if per not in pers:
+                pers.append(per)
+        if self.HIDDEN_WINDOW not in pers:
+            pers.append(self.HIDDEN_WINDOW)
+        return pers
+
+    def _record(self, pol, times):
+        for per in self._periods(pol):
+            self.hist[(pol, per)].extend(times)
+
+    def hidden_count(self, pol, now=None):
+        now = time.time() if now is None else now
+        return len([t for t in self.hist[(pol, self.HIDDEN_WINDOW)] if now - t < self.HIDDEN_WINDOW])
 
     def _caps(self, pol):
         caps = {}
@@ -164,6 +235,7 @@ class RateLimiter:
             caps[per] = min(caps.get(per, lim), lim)
         for lim, per in self.EXTRA_CAPS.get(pol, []):
             caps[per] = min(caps.get(per, lim), lim)
+        caps[self.HIDDEN_WINDOW] = min(caps.get(self.HIDDEN_WINDOW, self.HIDDEN_MAX), self.HIDDEN_MAX)
         return sorted(caps.items())   # [(period, allowed)]
 
     def _times(self, pol, per, now):
@@ -187,14 +259,13 @@ class RateLimiter:
                 if len(win) >= allowed:
                     sleep = max(sleep, win[len(win) - allowed] + per - now + self.RESET_BUFFER)
             if sleep <= 0:
-                for mx, per, _ban in self.rules[pol]:
-                    self.hist[(pol, per)].append(now)
-                for _lim, per in self.EXTRA_CAPS.get(pol, []):
-                    if all(per != p for _mx, p, _b in self.rules[pol]):
-                        self.hist[(pol, per)].append(now)
+                self._record(pol, [now])
+                self.own[pol].append(now)
+                self.sent[pol] += 1
                 self.last_req = now
                 if pol == 'search':
                     self.last_search = now
+                self.save_state()
                 return
             if sleep > 5:
                 log(f'  rate-limit wait {pol} {sleep:.0f}s')
@@ -233,6 +304,16 @@ class RateLimiter:
                     for _ in range(max(0, hits - local)):
                         h.append(now)
         if new:
+            if new != self.rules[pol]:
+                # server rules changed: make sure every recorded request is tracked in the new windows too
+                allt = set()
+                for (p, _per), h in self.hist.items():
+                    if p == pol:
+                        allt.update(h)
+                self.rules[pol] = new
+                for per in self._periods(pol):
+                    if not self.hist[(pol, per)]:
+                        self.hist[(pol, per)] = sorted(allt)
             self.rules[pol] = new
         if restricted > 0:
             self.blocked_until[pol] = max(self.blocked_until[pol], now + restricted + 1)
@@ -245,8 +326,20 @@ class RateLimiter:
                 ra = max([b for _m, _p, b in self.rules[pol]] + [60])
                 ra = min(ra, 600) if ra > 600 else ra
             self.blocked_until[pol] = max(self.blocked_until[pol], now + ra + 1)
+            self.save_state()
             return ra
+        self.save_state()
         return 0
+
+    def log_headers(self, pol, headers, status, tag):
+        keys = ['X-Rate-Limit-Rules', 'X-Rate-Limit-Ip', 'X-Rate-Limit-Ip-State', 'X-Rate-Limit-Account',
+                'X-Rate-Limit-Account-State', 'Retry-After', 'CF-Ray', 'Server']
+        parts = [f'{k}={headers.get(k)!r}' for k in keys if headers.get(k) is not None]
+        now = time.time()
+        log(f'  rate-headers [{tag}] {pol} HTTP {status}: ' + ('; '.join(parts) if parts else '(no rate-limit headers)'))
+        log(f'    local count last {self.HIDDEN_WINDOW}s: search {self.hidden_count("search", now)}, '
+            f'fetch {self.hidden_count("fetch", now)} (hidden cap {self.HIDDEN_MAX}); this run sent '
+            f'search {self.sent["search"]}, fetch {self.sent["fetch"]}')
 
 RL = RateLimiter()
 
@@ -294,6 +387,7 @@ def api(method, url, pol, **kw):
         r = S.request(method, url, timeout=40, **kw)
         ra = RL.update(pol, r.headers, r.status_code)
         if r.status_code == 429:
+            RL.log_headers(pol, r.headers, r.status_code, '429')
             if ra > 900:
                 raise SystemExit(f'429 with Retry-After {ra}s - aborting, existing JSON kept')
             log(f'  429 ({pol}), waiting {ra}s (Retry-After)')
@@ -303,6 +397,11 @@ def api(method, url, pol, **kw):
         if r.status_code >= 500 or r.status_code == 599:
             time.sleep(5 * (attempt + 1))
             continue
+        if pol not in RL.logged_first:
+            RL.logged_first.add(pol)
+            RL.log_headers(pol, r.headers, r.status_code, 'first ok')
+        elif RL.sent[pol] % 10 == 0:
+            RL.log_headers(pol, r.headers, r.status_code, 'periodic')
         return r
     return r
 
@@ -534,7 +633,7 @@ def main():
     ap.add_argument('--merge-discovery', action='store_true',
                     help='keep items already in --out, run only white-base discovery and price new bases, then merge')
     ap.add_argument('--mode', choices=('full', 'fast'), default='full',
-                    help='full = re-price + discovery (default); fast = hourly re-price of existing items only')
+                    help='full = re-price + discovery (default); fast = re-price of existing items only (every 4 hours)')
     a = ap.parse_args()
     t_start = time.time()
 
@@ -824,9 +923,9 @@ def main():
         'whiteMinPriceExalted': WHITE_MIN_EXALTED,
         'baselineDate': baseline_date,
         'source': 'Official PoE2 trade site (pathofexile.com / poe.kakaogames.com) + GGG Currency Exchange',
-        'method': 'Instant-buyout/online listings sorted by price; 3rd-7th cheapest of first 10 (2 cheapest dropped as outliers): min = 3rd, median = median(3rd..7th). Prices converted to Exalted via hourly Currency Exchange. Uniques below 1 Chaos are dropped. White bases: curated ilvl82+ list + discovery of normal bases listed >= 1 Exalted / 2 chaos / 1 divine; any item level (minIlvl null) bases too; every white base kept when median >= 1 Exalted. Prices re-checked hourly, discovery twice a day.',
-        'refreshNoteKo': '매시간 자동 갱신',
-        'refreshNoteEn': 'Auto-updated hourly',
+        'method': 'Instant-buyout/online listings sorted by price; 3rd-7th cheapest of first 10 (2 cheapest dropped as outliers): min = 3rd, median = median(3rd..7th). Prices converted to Exalted via hourly Currency Exchange. Uniques below 1 Chaos are dropped. White bases: curated ilvl82+ list + discovery of normal bases listed >= 1 Exalted / 2 chaos / 1 divine; any item level (minIlvl null) bases too; every white base kept when median >= 1 Exalted. Prices re-checked every 4 hours, discovery once a day.',
+        'refreshNoteKo': '4시간마다 자동 갱신',
+        'refreshNoteEn': 'Auto-updated every 4 hours',
         'tradeQueryCommon': {
             'note': 'full query = {"query": {**tradeQuery, "status": status}, "sort": sort}; open = searchUrl + urlencode(json)',
             'status': {'option': STATUS}, 'sort': {'price': 'asc'},

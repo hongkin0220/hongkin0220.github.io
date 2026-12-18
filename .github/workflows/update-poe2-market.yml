@@ -1,17 +1,17 @@
 name: Update PoE2 market rankings
 
-# fast  = hourly: refresh currency rates + re-price items already in poe2/db/market_rankings.json (no discovery)
+# fast  = every 4 hours: refresh currency rates + re-price items already in poe2/db/market_rankings.json (no discovery)
 # full  = once a day: fast work + discovery of new popular white bases (ilvl 82+ and any item level) and expensive uniques
 # Automatic schedule disabled on 2026-12-17: automatic updates now run on the Mac mini via launchd
-# (hourly fast at :00 KST, daily full at 04:30 KST). This workflow is kept for manual runs only.
+# (every 4 hours: fast at 00, 08, 12, 16, 20 KST and full at 04:00 KST, since 2026-12-18). This workflow is kept for manual runs only.
 #   schedule:
-#     - cron: '0 * * * *'        # hourly fast refresh
+#     - cron: '0 * * * *'        # (old) hourly fast refresh
 #     - cron: '30 19 * * *'       # discovery once a day: 19:30 UTC = 04:30 KST
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'fast = hourly re-price only, full = re-price + discovery'
+        description: 'fast = re-price only (every 4 hours), full = re-price + discovery'
         type: choice
         options: [fast, full]
         default: fast
