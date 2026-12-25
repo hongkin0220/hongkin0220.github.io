@@ -129,3 +129,16 @@
   .theme-silent .spot-card .visual.feat-phones .device { width: 280px; }
   .theme-silent .spot-card .visual.feat-phones.feat-one .device { width: 380px; }
 }
+
+/* 쓱싹차단 (AdWipey) — cream #FFF7EF background and coral #FF6B57 accent from the app icon and store shots. */
+.theme-silent.theme-adwipey { --bg: #FFF7EF; --surface: #FFFCF8; --ink: #2B2540; --muted: #6E6678; --line: #F0E2D6;
+  --accent: #FF6B57; --accent-strong: #D94A38; --chip-bg: #FFE6DC; --chip-ink: #C2432F; --bezel: #2B2540; }
+.theme-silent.theme-adwipey .features li::before {
+  background: var(--chip-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%23D94A38' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat;
+}
+.theme-silent.theme-adwipey .hero-a { background: linear-gradient(180deg, #FFEDE3 0%, #FFF7EF 60%, #FFF7EF 100%); }
+.theme-silent.theme-adwipey .spot-card .visual { background: linear-gradient(180deg, #FFE9DE 0%, #FFF3E8 100%); }
+.theme-silent.theme-adwipey .cta { background: linear-gradient(180deg, #FFF1E8, #FFE6DC); }
+.theme-silent.theme-adwipey .lang-toggle button[aria-pressed="true"] { background: var(--surface); color: var(--accent-strong); }
+.theme-silent.theme-adwipey .hero-a .copy .icon { box-shadow: 0 0 0 1px #F0E2D6, 0 10px 36px rgba(255,107,87,.22); }
+.theme-silent.theme-adwipey .store-btn.is-soon { cursor: default; }
