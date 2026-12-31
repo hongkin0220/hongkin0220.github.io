@@ -12,7 +12,7 @@
   //   GET  {PROXY}/fetch?realm=kakao|global&ids=<id1,..,id10>&query=<searchId>          -> {result:[...]}
   const MY_SHOP_PROXY_URL = 'https://poe2-shop-proxy.hongkin0220.workers.dev';
   // Store links: fill when published (empty = "출시 준비 중" badges).
-  const STORE_LINKS = { play: '', appStore: '' };
+  const STORE_LINKS = { play: 'https://play.google.com/store/apps/details?id=com.appbee.pocketpoe2', appStore: '' };
 
   const DATA_LOCAL = './db/market_rankings.json';
   const DATA_FALLBACK = 'https://appbee.co.kr/poe2/db/market_rankings.json';
@@ -52,8 +52,8 @@
       f3t: '내 상점 매물 조회', f3d: '계정명#태그만 입력하면 지금 판매 중인 내 아이템, 가격, 등록 후 지난 시간을 한 화면에서 확인해요. 오래 안 팔린 매물도 바로 눈에 띄어요.',
       f4t: '공식 · 카카오 거래소 바로가기', f4d: '시세표의 아이템마다 공식 거래소와 카카오 거래소 검색 링크가 바로 열려요. 카카오 거래소는 한국어 아이템 이름으로 검색돼요.',
       webTitle: '웹에서도 시세표를 바로 볼 수 있어요', webDesc: '듀얼 모니터로 게임하면서 옆 화면에 띄워 두세요. 앱과 같은 시세 데이터, 같은 최소 가격 필터를 그대로 쓸 수 있어요.',
-      dlTitle: '포켓 PoE2 다운로드', dlStatus: 'Android / iOS 출시 준비 중', soon: '출시 준비 중', dlLive: '다운로드',
-      dlNote: '스토어 출시 전에는 Android 테스트용 APK로 먼저 사용하고 있어요. 스토어 링크가 열리면 이 자리에 바로 연결할게요.',
+      dlTitle: '포켓 PoE2 다운로드', dlStatus: 'Android 출시 · iOS 출시 준비 중', soon: '출시 준비 중', dlLive: '다운로드',
+      dlNote: 'Android 버전은 Google Play에서 바로 받을 수 있어요. iOS 버전은 App Store 출시를 준비 중이에요.',
       footerNote: '포켓 PoE2는 appbee Soft가 만든 비공식 팬 도구이며, Grinding Gear Games와 관련이 없습니다. Path of Exile은 Grinding Gear Games의 상표입니다.',
       footerHome: 'appbee 홈페이지',
       league: '리그', updated: '업데이트', refresh: '새로고침',
@@ -119,8 +119,8 @@
       f3t: 'My Shop listings', f3d: 'Enter Account#Tag to see everything you have listed, its price and how long it has been listed. Listings that have sat unsold stand out right away.',
       f4t: 'Official & Kakao trade links', f4d: 'Every item in the rankings links straight to the official and Kakao trade searches. Kakao trade links search by the Korean item name.',
       webTitle: 'Check the market right here on the web', webDesc: 'Keep it open on your second monitor while you play. Same price data and same minimum price filters as the app.',
-      dlTitle: 'Download Pocket PoE2', dlStatus: 'Android / iOS coming soon', soon: 'Coming soon', dlLive: 'Download',
-      dlNote: 'Before the store release, Android testers use an APK build. Store links will be added here once they are live.',
+      dlTitle: 'Download Pocket PoE2', dlStatus: 'Available on Android · iOS coming soon', soon: 'Coming soon', dlLive: 'Download',
+      dlNote: 'The Android version is available now on Google Play. The iOS version is coming soon to the App Store.',
       footerNote: 'Pocket PoE2 is an unofficial fan tool made by appbee Soft and is not affiliated with Grinding Gear Games. Path of Exile is a trademark of Grinding Gear Games.',
       footerHome: 'appbee homepage',
       league: 'League', updated: 'Updated', refresh: 'Refresh',
@@ -246,22 +246,35 @@
   }));
 
   function renderStoreBadges() {
-    const badges = $$('.badge');
-    const links = [STORE_LINKS.play, STORE_LINKS.appStore];
-    badges.forEach((b, i) => {
-      const url = links[i];
+    $$('.badge').forEach((b) => {
+      const store = b.querySelector('small');
+      if (!store) return;
+      const isPlay = store.textContent.trim() === 'Google Play';
+      const isApple = store.textContent.trim() === 'App Store';
+      const url = isPlay ? STORE_LINKS.play : isApple ? STORE_LINKS.appStore : '';
       const label = b.querySelector('b');
-      if (url) {
+      if (url && label) {
         label.textContent = t('dlLive');
-        b.setAttribute('aria-disabled', 'false');
+        if (label.hasAttribute('data-i18n')) label.setAttribute('data-i18n', 'dlLive');
+        if (label.hasAttribute('data-ko')) {
+          label.setAttribute('data-ko', I18N.ko.dlLive);
+          label.setAttribute('data-en', I18N.en.dlLive);
+        }
+        b.removeAttribute('aria-disabled');
         if (b.tagName !== 'A') {
           const a = document.createElement('a');
           a.className = b.className; a.innerHTML = b.innerHTML; a.href = url; a.target = '_blank'; a.rel = 'noopener';
-          a.dataset.track = i === 0 ? 'store_play_click' : 'store_appstore_click';
+          a.dataset.track = isPlay ? 'store_play_click' : 'store_appstore_click';
           b.replaceWith(a);
         } else b.href = url;
       }
     });
+    const note = $('.sg-soon-note');
+    if (note && (STORE_LINKS.play || STORE_LINKS.appStore)) {
+      note.setAttribute('data-ko', I18N.ko.dlNote);
+      note.setAttribute('data-en', I18N.en.dlNote);
+      note.textContent = t('dlNote');
+    }
   }
 
   // ======================= DATA =======================
